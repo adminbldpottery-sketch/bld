@@ -1,0 +1,27 @@
+# App Nhân sự & Chấm công — Công ty TNHH SX TM Bằng Lăng Đá
+# Worker (API) + Static Assets (../web) + D1 (dữ liệu) + R2 (ảnh chấm công)
+name = "cham-cong-bld"
+main = "src/worker.js"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+[assets]
+directory = "../web"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "cham-cong-bld"
+database_id = "00000000-0000-0000-0000-000000000000"   # thay bằng id thật khi tạo D1 trên Cloudflare
+
+[[r2_buckets]]
+binding = "ANH"
+bucket_name = "cham-cong-bld-anh"
+
+# 2h sáng giờ VN: xóa ảnh chấm công quá hạn, phiên hết hạn
+[triggers]
+crons = ["0 19 * * *"]
+
+[observability]
+enabled = true

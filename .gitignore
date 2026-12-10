@@ -1,0 +1,6 @@
+node_modules/
+.wrangler/
+.dev.vars
+# dữ liệu thật của công ty — không đưa lên git
+cloud/du_lieu_that.sql
+*.xlsx

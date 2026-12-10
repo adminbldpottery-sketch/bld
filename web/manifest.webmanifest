@@ -1,0 +1,9 @@
+{
+  "name": "Nhân sự & Chấm công — Bằng Lăng Đá",
+  "short_name": "Chấm công BLĐ",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4f5f2",
+  "theme_color": "#1f3a2d",
+  "lang": "vi"
+}

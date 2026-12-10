@@ -1,0 +1,14 @@
+{
+  "name": "cham-cong-bld",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "db:tao": "wrangler d1 execute cham-cong-bld --local --file=schema.sql",
+    "db:du-lieu": "wrangler d1 execute cham-cong-bld --local --file=du_lieu_that.sql",
+    "dev": "wrangler dev --local --port 8790",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  }
+}
