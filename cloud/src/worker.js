@@ -319,6 +319,8 @@ async function xuLy(req, env, url) {
     if (body.cho_cham_dt !== undefined) doi.cho_cham_dt = body.cho_cham_dt ? 1 : 0;
     if (body.cham_ngoai !== undefined) doi.cham_ngoai = body.cham_ngoai ? 1 : 0;
     if (body.go_may) doi.may_dt = null;
+    if (body.cap_lai && toi.vai_tro !== 'giam_doc' && ['giam_doc', 'nhan_su', 'ke_toan'].includes(nv.vai_tro))
+      throw cam('Chỉ giám đốc được cấp lại mật khẩu cho tài khoản Giám đốc, Nhân sự, Kế toán');
     if (body.cap_lai) { doi.mat_khau = null; doi.ma_kich_hoat = maSo(); doi.sai_so = 0; doi.khoa_den = null; }
     const k = Object.keys(doi);
     if (k.length) await run(`update nhan_vien set ${k.map(x => x + '=?').join(',')} where id=?`, ...k.map(x => doi[x]), nv.id);
