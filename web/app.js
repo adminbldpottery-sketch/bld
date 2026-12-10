@@ -55,12 +55,21 @@ function hopCaiApp() {
   const m = loaiMay();
   hop(`<h2>📲 Cài app lên điện thoại</h2><p class="mo" style="margin-top:0">Cài một lần, sau đó mở như app bình thường — không cần tải từ CH Play / App Store, không tốn dung lượng.</p>
     <ol style="padding-left:20px;line-height:1.7">${BUOC_CAI[m].map(b => `<li>${b}</li>`).join('')}</ol>
-    <div class="hang"><button class="nut chinh nut-cai-ngay ${nhacCai && m !== 'ios' ? '' : 'an'}">Cài app ngay</button><button class="nut" data-dong>Đóng</button></div>`,
+    <div class="hang"><button class="nut" onclick="hienQR()">Hiện QR cho người khác quét</button><button class="nut chinh nut-cai-ngay ${nhacCai && m !== 'ios' ? '' : 'an'}">Cài app ngay</button><button class="nut" data-dong>Đóng</button></div>`,
     d => d.querySelector('.nut-cai-ngay').onclick = async () => { if (!nhacCai) return; nhacCai.prompt(); await nhacCai.userChoice; nhacCai = null; d.remove(); });
 }
 const theCaiApp = () => daCaiApp() ? '' : `<div class="the the-cai-app khong-in" style="display:flex;gap:12px;align-items:center;background:var(--chinh-nhat);border-color:#bcd8c7">
   <img src="/icon/icon-192.png" alt="" style="width:44px;height:44px;border-radius:10px"><div class="gian"><b>Cài app lên điện thoại</b><div class="mo">Mở nhanh để chấm công, đặt cơm, xem lương</div></div>
   <button class="nut chinh" onclick="hopCaiApp()">Cài app</button></div>`;
+function hienQR() {
+  const url = location.origin, q = qrcode(0, 'M'); q.addData(url); q.make(); const anh = q.createDataURL(10, 2);
+  hop(`<div style="text-align:center"><h2>Quét để mở app chấm công</h2><img src="${anh}" style="width:min(78vw,360px);image-rendering:pixelated;border:1px solid var(--vien);border-radius:10px">
+    <div style="font-weight:700;font-size:17px;margin:8px 0 2px">${esc(url)}</div><div class="mo">Mở camera điện thoại → hướng vào mã → bấm vào đường link hiện ra</div>
+    <div class="hang" style="justify-content:center;margin-top:14px"><a class="nut chinh" href="${anh}" download="QR-app-cham-cong-BLD.png" style="text-decoration:none">Tải ảnh QR</a><button class="nut" id="in-qr">In tờ hướng dẫn</button><button class="nut" id="chep">Chép link</button><button class="nut" data-dong>Đóng</button></div></div>`, d => {
+    d.querySelector('#in-qr').onclick = inHuongDanCai;
+    d.querySelector('#chep').onclick = thu_(async () => { await navigator.clipboard.writeText(url); bao('Đã chép link — dán vào nhóm Zalo'); });
+  });
+}
 function inHuongDanCai() {
   const w = open('', '_blank'), url = location.origin, q = qrcode(0, 'M'); q.addData(url); q.make();
   const khoi = (t, ds) => `<div class="k"><h3>${t}</h3><ol>${ds.map(b => `<li>${b}</li>`).join('')}</ol></div>`;
@@ -106,7 +115,14 @@ async function manDangNhap() {
       <button class="nut chinh to">Kích hoạt</button></form></div>${theCaiApp()}</div>`;
   el.querySelectorAll('.tab button').forEach(b => b.onclick = () => { el.querySelectorAll('.tab button').forEach(x => x.classList.toggle('dang', x === b)); el.querySelector('#dn').classList.toggle('an', b.dataset.t !== 'dn'); el.querySelector('#kh').classList.toggle('an', b.dataset.t !== 'kh'); });
   el.querySelector('#dn').onsubmit = thu_(async e => { e.preventDefault(); await api('dang-nhap', Object.fromEntries(new FormData(e.target))); batDau(); });
-  el.querySelector('#kh').onsubmit = thu_(async e => { e.preventDefault(); await api('kich-hoat', Object.fromEntries(new FormData(e.target))); batDau(); });
+  el.querySelector('#kh').onsubmit = thu_(async e => { e.preventDefault(); await api('kich-hoat', Object.fromEntries(new FormData(e.target))); history.replaceState(null, '', location.pathname); batDau(); });
+  const m = location.hash.match(/^#kh=([^.]+)\.(\d+)$/);   // quét QR riêng trên phiếu kích hoạt
+  if (m) {
+    el.querySelector('[data-t=kh]').click(); const f = el.querySelector('#kh');
+    f.ma.value = decodeURIComponent(m[1]); f.ma_kich_hoat.value = m[2];
+    f.querySelector('p').innerHTML = `Xin chào! Mã NV <b>${esc(f.ma.value)}</b> đã được điền sẵn. Bạn chỉ cần <b>tự đặt mã PIN</b> rồi bấm Kích hoạt.`;
+    f.mat_khau.focus();
+  }
 }
 
 // ---------------- menu theo vai trò ----------------
@@ -118,6 +134,7 @@ const TRANG = [
   { id: 'luong-toi', ten: 'Phiếu lương', nhom: 'Cá nhân', hien: () => true, ve: trangLuongToi },
   { id: 'phep-toi', ten: 'Xin nghỉ phép', nhom: 'Cá nhân', hien: () => true, ve: trangPhepToi },
   { id: 'cai-app', ten: '📲 Cài app lên điện thoại', nhom: 'Cá nhân', hien: () => !daCaiApp(), ve: el => { el.innerHTML = '<h1>Cài app lên điện thoại</h1>' + theCaiApp(); hopCaiApp(); } },
+  { id: 'qr-app', ten: 'Mã QR vào app', nhom: 'Quản lý', hien: () => co('cong_xem'), ve: el => { el.innerHTML = '<h1>Mã QR vào app</h1><p class="mo">Cho công nhân quét để mở app. Phiếu kích hoạt riêng từng người: mục Tài khoản & phân quyền.</p>'; hienQR(); } },
   { id: 'diem-danh', ten: 'Điểm danh · Báo cơm · Tăng ca', nhom: 'Quản lý', hien: () => co('cong_xem'), ve: trangDiemDanh },
   { id: 'quan-so', ten: 'Quân số hôm nay', nhom: 'Quản lý', hien: () => co('cong_xem'), ve: trangQuanSo },
   { id: 'duyet-phep', ten: 'Duyệt nghỉ phép', nhom: 'Quản lý', hien: () => co('phep_duyet'), ve: trangDuyetPhep },
@@ -144,6 +161,7 @@ function veMenu() {
 }
 function diToi() {
   const h = location.hash.slice(1), [id] = h.split('?');
+  if (h.startsWith('kh=')) { history.replaceState(null, '', '#nha'); bao(`Điện thoại này đang đăng nhập tài khoản ${TOI.ma}. Muốn kích hoạt tài khoản khác thì Đăng xuất rồi quét lại mã.`, true); return diToi(); }
   if (h.startsWith('qr=')) { sessionStorage.qr = h.slice(3); history.replaceState(null, '', '#cham'); return diToi(); }
   const t = TRANG.find(x => x.id === id && x.hien()) || TRANG[0];
   document.querySelectorAll('#menu a[data-id]').forEach(a => a.classList.toggle('dang', a.dataset.id === t.id));
@@ -405,7 +423,7 @@ async function trangTaiKhoan(el) {
    <details class="the khong-in"><summary style="cursor:pointer;font-weight:600">Mỗi vai trò được làm gì?</summary><div class="cuon" style="margin-top:10px"><table>${Object.entries(VAI_MO).map(([k, [ai, lam]]) => `<tr><td style="white-space:nowrap"><b>${VAI[k]}</b><div class="mo">${ai}</div></td><td>${lam}</td></tr>`).join('')}</table></div>
    <p class="mo" style="margin-bottom:0">Chỉ Giám đốc và Quản lý xưởng vào được trang này. Giám đốc giao mọi vai trò; Quản lý xưởng giao được Quản lý bộ phận và Nhân viên. Mọi thay đổi được ghi nhật ký.</p></details>
    <div class="hang khong-in" style="margin-bottom:12px"><input id="tim" placeholder="Tìm mã, tên…"><select id="loc"><option value="qt">Tài khoản quản lý & quản trị</option><option value="">Tất cả nhân viên</option><option value="chua">Chưa kích hoạt</option></select>${await oBoPhan('bp')}<span class="gian"></span>
-   <button class="nut chinh" id="cap">+ Cấp tài khoản / giao quyền</button><button class="nut" id="in-kh">In phiếu kích hoạt</button><button class="nut" id="in-hd">In hướng dẫn cài app</button></div><div id="kq"></div>`;
+   <button class="nut chinh" id="cap">+ Cấp tài khoản / giao quyền</button><button class="nut" id="in-kh">In phiếu kích hoạt</button><button class="nut" id="qr-app">Mã QR vào app</button><button class="nut" id="in-hd">In hướng dẫn cài app</button></div><div id="kq"></div>`;
   let ds = [];
   const loc = () => { const t = $('#tim').value.toLowerCase(), k = $('#loc').value; return ds.filter(x => (!t || (x.ma + ' ' + x.ho_ten).toLowerCase().includes(t)) && (k !== 'qt' || x.vai_tro !== 'nhan_vien') && (k !== 'chua' || !x.da_kich_hoat)); };
   const ve = () => {
@@ -428,7 +446,7 @@ async function trangTaiKhoan(el) {
       d.querySelector('#tiep').onclick = () => { const ma = d.querySelector('#chon').value.split(' – ')[0].trim(), nv = tat.find(x => x.ma === ma); if (!nv) return bao('Chọn một người trong danh sách', true); d.remove(); phanQuyen(nv, tai); };
     });
   });
-  $('#in-hd').onclick = inHuongDanCai;
+  $('#in-hd').onclick = inHuongDanCai; $('#qr-app').onclick = hienQR;
   $('#in-kh').onclick = () => {
     const l = loc().filter(x => !x.da_kich_hoat && x.ma_kich_hoat); if (!l.length) return bao('Không có ai đang chờ kích hoạt trong danh sách đang lọc', true);
     inPhieuKichHoat(l);
@@ -464,8 +482,8 @@ function phanQuyen(nv, xong) {
 }
 function inPhieuKichHoat(ds) {
   const w = open('', '_blank'), url = location.origin;
-  const q = qrcode(0, 'M'); q.addData(url); q.make(); const anh = q.createDataURL(3, 0);
-  w.document.write(`<!doctype html><meta charset="utf-8"><title>Phiếu kích hoạt tài khoản</title><style>body{font-family:system-ui;margin:8mm}.l{display:grid;grid-template-columns:1fr 1fr;gap:4mm}.t{border:1px dashed #555;padding:4mm;display:flex;gap:4mm;break-inside:avoid;font-size:12px}.t b.m{font-size:20px;letter-spacing:2px}img{width:26mm;height:26mm}</style><div class="l">${ds.map(x => `<div class="t"><img src="${anh}"><div><div>${esc(CTY)}</div><div style="font-size:14px;font-weight:700">${esc(x.ho_ten)}</div><div>Mã NV: <b>${esc(x.ma)}</b> · ${esc(VAI[x.vai_tro])}</div><div>Mã kích hoạt: <b class="m">${esc(x.ma_kich_hoat)}</b></div><div>Quét mã QR → tab <b>Lần đầu sử dụng</b> → nhập Mã NV + mã kích hoạt → tự đặt ${x.vai_tro === 'nhan_vien' ? 'PIN 6 số' : 'mật khẩu'}.</div><div style="color:#666">${esc(url)}</div></div></div>`).join('')}</div><script>onload=()=>print()<\/script>`);
+  const anh = x => { const q = qrcode(0, 'M'); q.addData(`${url}/#kh=${encodeURIComponent(x.ma)}.${x.ma_kich_hoat}`); q.make(); return q.createDataURL(3, 0); };
+  w.document.write(`<!doctype html><meta charset="utf-8"><title>Phiếu kích hoạt tài khoản</title><style>body{font-family:system-ui;margin:8mm}.l{display:grid;grid-template-columns:1fr 1fr;gap:4mm}.t{border:1px dashed #555;padding:4mm;display:flex;gap:4mm;break-inside:avoid;font-size:12px}.t b.m{font-size:20px;letter-spacing:2px}img{width:26mm;height:26mm}</style><div class="l">${ds.map(x => `<div class="t"><img src="${anh(x)}"><div><div>${esc(CTY)}</div><div style="font-size:14px;font-weight:700">${esc(x.ho_ten)}</div><div>Mã NV: <b>${esc(x.ma)}</b> · ${esc(VAI[x.vai_tro])}</div><div>Mã kích hoạt: <b class="m">${esc(x.ma_kich_hoat)}</b></div><div><b>Quét mã QR bằng camera</b> → app mở sẵn mã của bạn → tự đặt ${x.vai_tro === 'nhan_vien' ? 'PIN 6 số' : 'mật khẩu'}. Phiếu này của riêng bạn, không đưa người khác.</div><div style="color:#666">${esc(url)}</div></div></div>`).join('')}</div><script>onload=()=>print()<\/script>`);
   w.document.close();
 }
 // đọc danh sách nhân sự từ Excel: dò dòng tiêu đề, ghép tiêu đề 2 tầng
