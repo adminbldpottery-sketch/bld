@@ -5,6 +5,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const tien = n => (n === null || n === undefined || n === '') ? '' : Math.round(+n).toLocaleString('vi-VN');
 const so = n => (n === null || n === undefined) ? '' : (Math.round(+n * 100) / 100).toLocaleString('vi-VN');
 const homNay = () => { const d = new Date(Date.now() + 7 * 3600e3); return d.toISOString().slice(0, 10); };
+const bayGioVN = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 19);
 const thangNay = () => homNay().slice(0, 7);
 const ngayVN = iso => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : '';
 const THU = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
@@ -146,7 +147,7 @@ const TRANG = [
   { id: 'com-thang', ten: 'Bảng chấm cơm tháng', nhom: 'Nhân sự', hien: () => co('com_xem'), ve: trangComThang },
   { id: 'luong', ten: 'Bảng lương', nhom: 'Kế toán', hien: () => co('luong_xem'), ve: trangLuong },
   { id: 'thac-mac', ten: 'Thắc mắc lương', nhom: 'Kế toán', hien: () => co('luong_xem'), ve: trangThacMac },
-  { id: 'kiosk', ten: 'Máy tính bảng chấm công', nhom: 'Hệ thống', hien: () => co('kiosk'), ve: trangKiosk },
+  { id: 'kiosk', ten: 'Thiết bị chấm công', nhom: 'Hệ thống', hien: () => co('kiosk'), ve: trangKiosk },
   { id: 'cau-hinh', ten: 'Cài đặt', nhom: 'Hệ thống', hien: () => co('cau_hinh'), ve: trangCauHinh },
   { id: 'nhat-ky', ten: 'Nhật ký thao tác', nhom: 'Hệ thống', hien: () => TOI.vai_tro === 'giam_doc', ve: trangNhatKy },
 ];
@@ -717,13 +718,26 @@ async function trangThacMac(el) {
 
 // =============== HỆ THỐNG ===============
 async function trangKiosk(el) {
-  const ds = await api('kiosk');
-  el.innerHTML = `<h1>Máy tính bảng chấm công</h1><div class="the"><p style="margin-top:0">Trên máy tính bảng, mở <b>${esc(location.origin)}/kiosk.html</b> và nhập <b>mã ghép</b> bên dưới. Mỗi mã dùng một lần.</p>
-   <form class="hang" id="f"><input name="ten" placeholder="Tên máy, vd: Cổng chính" required><button class="nut chinh">+ Thêm máy</button></form></div>
-   <div class="cuon"><table><tr><th>Máy</th><th>Trạng thái</th><th>Mã ghép</th><th></th></tr>${ds.map(k => `<tr><td>${esc(k.ten)}</td><td>${k.da_ghep ? '<span class="nhan xanh">Đang hoạt động</span>' : '<span class="nhan vang">Chờ ghép</span>'}</td><td><b>${esc(k.ma_ghep || '')}</b></td>
-     <td><button class="nut nho" data-g="${k.id}">Ghép lại</button> <button class="nut nho do" data-x="${k.id}">Gỡ</button></td></tr>`).join('')}</table></div>`;
-  $('#f').onsubmit = thu_(async e => { e.preventDefault(); await api('kiosk', Object.fromEntries(new FormData(e.target))); trangKiosk(el); });
-  el.querySelectorAll('[data-g],[data-x]').forEach(b => b.onclick = thu_(async () => { if (b.dataset.x && !confirm('Gỡ máy này?')) return; await api('kiosk', b.dataset.x ? { id: +b.dataset.x, xoa: true } : { id: +b.dataset.g }); trangKiosk(el); }));
+  const ds = await api('kiosk'), mita = ds.filter(k => k.loai === 'mita'), bang = ds.filter(k => k.loai !== 'mita');
+  const phutTruoc = t => t ? Math.round((Date.parse(bayGioVN()) - Date.parse(t.replace(' ', 'T'))) / 60000) : null;
+  const tinhTrang = k => { if (!k.da_ghep) return '<span class="nhan vang">Chờ ghép</span>'; const p = phutTruoc(k.lan_cuoi);
+    if (p === null) return '<span class="nhan vang">Đã ghép, chưa gửi dữ liệu</span>';
+    return (p <= 15 && !/^Lỗi/.test(k.tinh_trang || '') ? '<span class="nhan xanh">Đang chạy</span>' : '<span class="nhan do">Mất liên lạc / lỗi</span>') + ` <span class="mo">${p < 1 ? 'vừa xong' : p < 60 ? p + ' phút trước' : p < 1440 ? Math.round(p / 60) + ' giờ trước' : esc(k.lan_cuoi)}</span>`; };
+  const nut = k => `<button class="nut nho" data-g="${k.id}">${k.da_ghep ? 'Ghép lại' : 'Mã mới'}</button> <button class="nut nho do" data-x="${k.id}">Gỡ</button>`;
+  el.innerHTML = `<h1>Thiết bị chấm công</h1>
+   <div class="the"><h2 style="margin-top:0">Máy vân tay MITA → app (tự động)</h2>
+    <p style="margin-top:0">Chương trình nhỏ chạy ngầm trên <b>máy tính phòng nhân sự</b>, cứ 5 phút kéo lượt chấm từ máy vân tay (qua mạng LAN) rồi đẩy lên app.</p>
+    <ol style="line-height:1.7;padding-left:20px"><li>Trên máy tính phòng nhân sự: <a href="/tai/dong-bo-mita.zip" download><b>Tải chương trình đồng bộ</b></a> → giải nén ra ổ C hoặc D.</li>
+     <li>Bấm <b>+ Thêm</b> bên dưới để lấy <b>mã ghép</b>. Xem <b>địa chỉ IP của máy vân tay</b>: trên máy bấm Menu → Kết nối/Comm → Mạng/Ethernet (vd 192.168.1.201).</li>
+     <li>Bấm đúp <b>CAI-DAT.bat</b> → nhập mã ghép và IP máy vân tay. Xong — chương trình tự chạy mỗi khi bật máy tính.</li></ol>
+    <form class="hang" id="f-mita"><input name="ten" placeholder="Tên, vd: Máy vân tay cổng" required><input type="hidden" name="loai" value="mita"><button class="nut chinh">+ Thêm</button></form>
+    ${mita.length ? `<div class="cuon" style="margin-top:10px"><table><tr><th>Máy</th><th>Tình trạng</th><th>Lần gửi gần nhất</th><th>Mã ghép</th><th></th></tr>${mita.map(k => `<tr><td>${esc(k.ten)}</td><td>${tinhTrang(k)}</td><td class="mo">${esc(k.tinh_trang || '')}</td><td><b>${esc(k.ma_ghep || '')}</b></td><td>${nut(k)}</td></tr>`).join('')}</table></div>` : ''}
+    <p class="mo" style="margin-bottom:0">Máy tính phòng nhân sự tắt thì dữ liệu vẫn nằm trong máy vân tay — bật lại là tự gửi bù. Vẫn nhập tay được bằng file Excel ở mục Bảng chấm công.</p></div>
+   <div class="the"><h2 style="margin-top:0">Máy tính bảng ở cổng</h2><p style="margin-top:0">Trên máy tính bảng, mở <b>${esc(location.origin)}/kiosk.html</b> và nhập <b>mã ghép</b> bên dưới. Mỗi mã dùng một lần.</p>
+    <form class="hang" id="f"><input name="ten" placeholder="Tên máy, vd: Cổng chính" required><button class="nut chinh">+ Thêm máy</button></form>
+    ${bang.length ? `<div class="cuon" style="margin-top:10px"><table><tr><th>Máy</th><th>Trạng thái</th><th>Mã ghép</th><th></th></tr>${bang.map(k => `<tr><td>${esc(k.ten)}</td><td>${k.da_ghep ? '<span class="nhan xanh">Đang hoạt động</span>' : '<span class="nhan vang">Chờ ghép</span>'}</td><td><b>${esc(k.ma_ghep || '')}</b></td><td>${nut(k)}</td></tr>`).join('')}</table></div>` : ''}</div>`;
+  el.querySelectorAll('#f,#f-mita').forEach(f => f.onsubmit = thu_(async e => { e.preventDefault(); await api('kiosk', Object.fromEntries(new FormData(e.target))); trangKiosk(el); }));
+  el.querySelectorAll('[data-g],[data-x]').forEach(b => b.onclick = thu_(async () => { if (b.dataset.x && !confirm('Gỡ thiết bị này? Nó sẽ không gửi được dữ liệu nữa.')) return; if (b.dataset.g && !confirm('Tạo mã ghép mới? Thiết bị đang chạy sẽ bị ngắt cho tới khi ghép lại.')) return; await api('kiosk', b.dataset.x ? { id: +b.dataset.x, xoa: true } : { id: +b.dataset.g }); trangKiosk(el); }));
 }
 async function trangCauHinh(el) {
   const c = await api('cau-hinh');

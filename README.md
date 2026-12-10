@@ -38,7 +38,7 @@ npm run dev                    # http://localhost:8790
 
 ## Chấm công 3 kênh
 
-1. **Máy MITA** — xuất Excel từ phần mềm MITA → *Bảng chấm công → Nhập file máy MITA* (nhận dạng "Van Tay": MSNV/Ngày/Giờ vào/Giờ ra, hoặc dạng log Mã/Thời gian).
+1. **Máy MITA** — tự động: chương trình `agent/` (đóng gói sẵn ở `web/tai/dong-bo-mita.zip`) chạy ngầm trên máy tính phòng nhân sự, cứ 5 phút kéo lượt chấm qua LAN (giao thức ZKTeco, cổng 4370) và gửi lên `/api/mita/day`. Ghép bằng mã trong *Thiết bị chấm công*. Dự phòng: xuất Excel từ phần mềm MITA → *Bảng chấm công → Nhập file máy MITA* (nhận dạng "Van Tay": MSNV/Ngày/Giờ vào/Giờ ra, hoặc dạng log Mã/Thời gian).
 2. **Máy tính bảng ở cổng** (`/kiosk.html`) — quét thẻ QR nhân viên hoặc gõ mã, tự chụp ảnh. Mất mạng vẫn ghi, có mạng tự gửi (lượt đó đánh dấu cần duyệt). Màn hình hiện **mã QR đổi mỗi 30 giây**.
 3. **Điện thoại** — chỉ người được bật. Phải quét QR động ở cổng, hoặc đang ở WiFi công ty (IP), hoặc GPS trong bán kính (chờ duyệt) + ảnh selfie. Mỗi người gắn 1 điện thoại.
 

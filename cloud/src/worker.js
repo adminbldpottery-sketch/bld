@@ -143,6 +143,28 @@ async function xuLy(req, env, url) {
   }
 
   // ---------- máy tính bảng (kiosk) ----------
+  // chương trình đồng bộ máy vân tay MITA (chạy trên máy tính phòng nhân sự) gửi lượt chấm lên: [{ma, luc}]
+  if (dd === '/api/mita/day' && m === 'POST') {
+    const k = await kioskTuHeader(req);
+    if (k.loai !== 'mita') throw cam('Thiết bị này không phải loại máy vân tay MITA');
+    const ds = Array.isArray(body.ds) ? body.ds.slice(0, 5000) : [];
+    // mã trên máy vân tay thường bỏ số 0 đầu (769 ↔ 00769): so theo số nếu là số
+    const nv = await all('select id, ma from nhan_vien'), theoMa = new Map();
+    for (const x of nv) { theoMa.set(x.ma, x.id); if (/^\d+$/.test(x.ma) && !theoMa.has('#' + +x.ma)) theoMa.set('#' + +x.ma, x.id); }
+    const tim = ma => { ma = String(ma ?? '').trim(); return theoMa.get(ma) ?? (/^\d+$/.test(ma) ? theoMa.get('#' + +ma) : undefined); };
+    const stm = [], khongCo = new Set();
+    for (const r of ds) {
+      const id = tim(r.ma), luc = String(r.luc || '').replace('T', ' ').slice(0, 19);
+      if (!id) { khongCo.add(String(r.ma)); continue; }
+      if (!/^\d{4}-\d\d-\d\d \d\d:\d\d(:\d\d)?$/.test(luc)) continue;
+      stm.push(prep("insert or ignore into luot_cham(nv_id,luc,nguon,thiet_bi,xac_thuc) values(?,?,'mita',?,'mita')", id, luc.length === 16 ? luc + ':00' : luc, k.ten));
+    }
+    let moi = 0;
+    for (let i = 0; i < stm.length; i += 100) moi += (await batch(stm.slice(i, i + 100))).reduce((s, r) => s + (r.meta?.changes || 0), 0);
+    const tt = body.loi ? 'Lỗi: ' + String(body.loi).slice(0, 300) : `Nhận ${ds.length} lượt, mới ${moi}` + (khongCo.size ? ` · ${khongCo.size} mã không có trong hồ sơ` : '') + (body.may ? ` · ${String(body.may).slice(0, 80)}` : '');
+    await run('update kiosk set lan_cuoi=?, tinh_trang=? where id=?', bayGio(), tt, k.id);
+    return { ok: true, nhan: ds.length, moi, khong_co_ma: [...khongCo].slice(0, 50) };
+  }
   if (dd === '/api/kiosk/ghep' && m === 'POST') {
     const k = await one('select * from kiosk where ma_ghep=?', String(body.ma_ghep || '').trim());
     if (!k) throw sai('Mã ghép không đúng hoặc đã dùng');
@@ -571,13 +593,13 @@ async function xuLy(req, env, url) {
   }
 
   // ---- máy tính bảng ----
-  if (dd === '/api/kiosk' && m === 'GET') { chan(toi, 'kiosk'); return all('select id, ten, ma_ghep, token is not null as da_ghep, tao_luc from kiosk order by id'); }
+  if (dd === '/api/kiosk' && m === 'GET') { chan(toi, 'kiosk'); return all('select id, ten, ma_ghep, token is not null as da_ghep, tao_luc, loai, lan_cuoi, tinh_trang from kiosk order by id'); }
   if (dd === '/api/kiosk' && m === 'POST') {
     chan(toi, 'kiosk');
     if (body.xoa) { await run('delete from kiosk where id=?', body.id); return { ok: true }; }
     if (body.id) { await run('update kiosk set ma_ghep=?, token=null where id=?', maSo(), body.id); return { ok: true }; }
     if (!body.ten) throw sai('Đặt tên cho máy (vd: Cổng chính)');
-    await run('insert into kiosk(ten, ma_ghep, bi_mat) values(?,?,?)', body.ten, maSo(), ngauNhien(32));
+    await run('insert into kiosk(ten, ma_ghep, bi_mat, loai) values(?,?,?,?)', body.ten, maSo(), ngauNhien(32), body.loai === 'mita' ? 'mita' : 'kiosk');
     return { ok: true };
   }
 

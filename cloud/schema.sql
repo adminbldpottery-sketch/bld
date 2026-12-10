@@ -95,7 +95,10 @@ CREATE TABLE IF NOT EXISTS kiosk (
   ten TEXT NOT NULL, token TEXT,           -- SHA-256 của token máy
   ma_ghep TEXT,                            -- mã dùng 1 lần để ghép máy
   bi_mat TEXT NOT NULL,                    -- khóa ký mã QR động
-  tao_luc TEXT DEFAULT (datetime('now','+7 hours'))
+  tao_luc TEXT DEFAULT (datetime('now','+7 hours')),
+  loai TEXT DEFAULT 'kiosk',               -- kiosk (máy tính bảng) | mita (chương trình đồng bộ máy vân tay)
+  lan_cuoi TEXT,                           -- lần cuối thiết bị liên lạc
+  tinh_trang TEXT                          -- thông báo gần nhất (đã gửi bao nhiêu lượt / lỗi gì)
 );
 
 -- ===== Cơm =====
