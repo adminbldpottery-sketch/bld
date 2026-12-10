@@ -140,3 +140,14 @@ table.gon td,table.gon th{padding:4px 5px;font-size:12.5px}
 @page ngang{size:A4 landscape;margin:8mm}
 .tieu-de-in{text-align:center;margin-bottom:8px}
 .tieu-de-in b{font-size:15px}
+
+/* thông báo */
+.dem{display:inline-block;min-width:18px;padding:0 5px;margin-left:6px;border-radius:10px;background:#d93025;color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center}
+.dem.an{display:none}
+#chuong{position:relative;color:#fff;text-decoration:none;font-size:20px;padding:0 4px}
+#chuong .dem{position:absolute;top:-6px;right:-8px;margin:0}
+.tb{margin-bottom:10px}.tb.chua-doc{border-left:4px solid var(--chinh);background:#f7fbf8}
+.tb .hang{gap:8px;align-items:center}
+.cham-moi{width:9px;height:9px;border-radius:50%;background:#d93025;flex:none}
+.tb-nd{white-space:pre-wrap;margin:10px 0 4px;line-height:1.55}
+a.tb-moi{display:block;text-decoration:none;color:inherit;border-left:4px solid var(--chinh);margin-bottom:10px}

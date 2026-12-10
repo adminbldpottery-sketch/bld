@@ -61,10 +61,10 @@ export const ghiNhatKy = (nv_id, viec, chi_tiet) => run('insert into nhat_ky(nv_
 export const VAI_TRO = {
   giam_doc: { ten: 'Giám đốc', quyen: ['*'] },
   // Quản lý xưởng: cấp tài khoản & phân quyền (cùng Giám đốc), xem toàn xưởng
-  quan_ly_xuong: { ten: 'Quản lý xưởng', quyen: ['ns_xem', 'tk_sua', 'cong_xem', 'phep_duyet', 'com_xem', 'com_sua'] },
-  nhan_su: { ten: 'Nhân sự (HCNS)', quyen: ['ns_xem', 'ns_sua', 'cong_xem', 'cong_sua', 'phep_duyet', 'com_xem', 'com_sua', 'kiosk', 'cau_hinh'] },
+  quan_ly_xuong: { ten: 'Quản lý xưởng', quyen: ['ns_xem', 'tk_sua', 'cong_xem', 'phep_duyet', 'com_xem', 'com_sua', 'tb_gui'] },
+  nhan_su: { ten: 'Nhân sự (HCNS)', quyen: ['ns_xem', 'ns_sua', 'cong_xem', 'cong_sua', 'phep_duyet', 'com_xem', 'com_sua', 'kiosk', 'cau_hinh', 'tb_gui'] },
   ke_toan: { ten: 'Kế toán', quyen: ['ns_xem', 'cong_xem', 'com_xem', 'luong_xem', 'luong_sua'] },
-  quan_ly: { ten: 'Quản lý bộ phận', quyen: ['ns_xem', 'cong_xem', 'phep_duyet', 'com_xem', 'com_sua'] },
+  quan_ly: { ten: 'Quản lý bộ phận', quyen: ['ns_xem', 'cong_xem', 'phep_duyet', 'com_xem', 'com_sua', 'tb_gui'] },
   nhan_vien: { ten: 'Nhân viên', quyen: [] },
 };
 // luong_duyet (phát hành phiếu lương), vai trò cấp cao: chỉ giám đốc

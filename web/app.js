@@ -13,7 +13,7 @@ const thu = iso => THU[new Date(iso + 'T00:00:00Z').getUTCDay()];
 const MON = { man: 'Mặn', chay: 'Chay', bun: 'Bún', khong: 'Không ăn' };
 const MA_NGHI = { PN: 'Phép năm', PN2: 'Phép năm ½', CP: 'Có phép', CP2: 'Có phép ½', KP: 'Không phép', KP2: 'Không phép ½', BN: 'Báo nghỉ', QBT: 'Quên bấm thẻ', OM: 'Ốm', L: 'Lễ' };
 const VAI = { giam_doc: 'Giám đốc', quan_ly_xuong: 'Quản lý xưởng', nhan_su: 'Nhân sự (HCNS)', ke_toan: 'Kế toán', quan_ly: 'Quản lý bộ phận', nhan_vien: 'Nhân viên' };
-let TOI = null, CTY = '', BUA = [];
+let TOI = null, CTY = '', BUA = [], TB_MOI = 0;
 
 // ---------------- gọi máy chủ ----------------
 async function api(duong, du_lieu) {
@@ -85,10 +85,10 @@ function inHuongDanCai() {
 
 // ---------------- đăng nhập ----------------
 async function batDau() {
-  try { const j = await api('toi'); TOI = j.toi; CTY = j.cong_ty; BUA = j.bua_an; } catch { TOI = null; }
+  try { const j = await api('toi'); TOI = j.toi; CTY = j.cong_ty; BUA = j.bua_an; TB_MOI = j.tb_moi || 0; } catch { TOI = null; }
   if (!TOI) return manDangNhap();
   $('#dang-nhap').innerHTML = ''; $('#khung').classList.remove('an'); $('#dau-dt').style.removeProperty('display');
-  veMenu(); diToi();
+  veMenu(); diToi(); nhacThongBao();
 }
 async function manDangNhap() {
   $('#khung').classList.add('an'); $('#dau-dt').style.display = 'none';
@@ -130,12 +130,14 @@ async function manDangNhap() {
 const TRANG = [
   { id: 'nha', ten: 'Trang chủ', nhom: 'Cá nhân', hien: () => true, ve: trangNha },
   { id: 'cham', ten: 'Chấm công', nhom: 'Cá nhân', hien: () => TOI.cho_cham_dt, ve: trangCham },
+  { id: 'thong-bao', ten: 'Thông báo', nhom: 'Cá nhân', hien: () => true, ve: trangThongBao },
   { id: 'com', ten: 'Đặt cơm', nhom: 'Cá nhân', hien: () => true, ve: trangComToi },
   { id: 'cong-toi', ten: 'Bảng công của tôi', nhom: 'Cá nhân', hien: () => true, ve: trangCongToi },
   { id: 'luong-toi', ten: 'Phiếu lương', nhom: 'Cá nhân', hien: () => true, ve: trangLuongToi },
   { id: 'phep-toi', ten: 'Xin nghỉ phép', nhom: 'Cá nhân', hien: () => true, ve: trangPhepToi },
   { id: 'cai-app', ten: '📲 Cài app lên điện thoại', nhom: 'Cá nhân', hien: () => !daCaiApp(), ve: el => { el.innerHTML = '<h1>Cài app lên điện thoại</h1>' + theCaiApp(); hopCaiApp(); } },
   { id: 'qr-app', ten: 'Mã QR vào app', nhom: 'Quản lý', hien: () => co('cong_xem'), ve: el => { el.innerHTML = '<h1>Mã QR vào app</h1><p class="mo">Cho công nhân quét để mở app. Phiếu kích hoạt riêng từng người: mục Tài khoản & phân quyền.</p>'; hienQR(); } },
+  { id: 'gui-tb', ten: 'Gửi thông báo', nhom: 'Quản lý', hien: () => co('tb_gui'), ve: trangGuiTB },
   { id: 'diem-danh', ten: 'Điểm danh · Báo cơm · Tăng ca', nhom: 'Quản lý', hien: () => co('cong_xem'), ve: trangDiemDanh },
   { id: 'quan-so', ten: 'Quân số hôm nay', nhom: 'Quản lý', hien: () => co('cong_xem'), ve: trangQuanSo },
   { id: 'duyet-phep', ten: 'Duyệt nghỉ phép', nhom: 'Quản lý', hien: () => co('phep_duyet'), ve: trangDuyetPhep },
@@ -153,12 +155,13 @@ const TRANG = [
 ];
 function veMenu() {
   let html = `<div class="logo">Bằng Lăng Đá</div><div class="cty">Nhân sự · Chấm công</div>`, nhom = '';
-  for (const t of TRANG.filter(t => t.hien())) { if (t.nhom !== nhom) { nhom = t.nhom; html += `<div class="nhom">${nhom}</div>`; } html += `<a href="#${t.id}" data-id="${t.id}">${t.ten}</a>`; }
+  for (const t of TRANG.filter(t => t.hien())) { if (t.nhom !== nhom) { nhom = t.nhom; html += `<div class="nhom">${nhom}</div>`; } html += `<a href="#${t.id}" data-id="${t.id}">${t.ten}${t.id === 'thong-bao' ? '<span class="dem an"></span>' : ''}</a>`; }
   html += `<div class="toi"><b>${esc(TOI.ho_ten)}</b><br>${esc(TOI.ma)} · ${esc(VAI[TOI.vai_tro])}<br><a href="#" id="doi-mk" style="color:#cfe3d7">${TOI.vai_tro === 'nhan_vien' ? 'Đổi mã PIN' : 'Đổi mật khẩu'}</a> · <a href="#" id="dx" style="color:#cfe3d7">Đăng xuất</a></div>`;
   $('#menu').innerHTML = html;
   $('#dx').onclick = thu_(async e => { e.preventDefault(); await api('dang-xuat', {}); location.hash = ''; batDau(); });
   $('#doi-mk').onclick = e => { e.preventDefault(); doiMK(); };
   $('#nut-menu').onclick = () => $('#menu').classList.toggle('mo-ra');
+  datDem(TB_MOI);
 }
 function diToi() {
   const h = location.hash.slice(1), [id] = h.split('?');
@@ -183,11 +186,89 @@ async function oBoPhan(id, tatCa = true) {
   return `<select id="${id}">${tatCa ? '<option value="">Tất cả bộ phận</option>' : ''}${ds.map(b => `<option>${esc(b.bo_phan)}</option>`).join('')}</select>`;
 }
 
+// ---------------- thông báo ----------------
+const ngayGio = s => s ? `${s.slice(11, 16)} ${ngayVN(s.slice(0, 10))}` : '';
+const guiCho = gc => { const bp = gc ? JSON.parse(gc) : []; return bp.length ? bp.join(', ') : 'Toàn công ty'; };
+function datDem(n) {
+  TB_MOI = n;
+  document.querySelectorAll('.dem').forEach(x => { x.textContent = n > 99 ? '99+' : n; x.classList.toggle('an', !n); });
+  try { n ? navigator.setAppBadge?.(n) : navigator.clearAppBadge?.(); } catch {}
+}
+async function nhacThongBao() {   // mở app: thông báo QUAN TRỌNG chưa đọc thì bật hộp lên
+  if (!TB_MOI) return;
+  const t = (await api('toi/thong-bao').catch(() => [])).find(x => x.quan_trong && !x.da_doc);
+  if (!t) return;
+  hop(`<span class="nhan do">Thông báo quan trọng</span><h2 style="margin:8px 0 2px">${esc(t.tieu_de)}</h2><div class="mo">${esc(t.nguoi_gui || '')} · ${esc(ngayGio(t.tao_luc))}</div>
+    <div class="tb-nd">${esc(t.noi_dung || '')}</div><div class="hang"><span class="gian"></span><button class="nut chinh" id="da-doc">Tôi đã đọc</button></div>`,
+    d => d.querySelector('#da-doc').onclick = thu_(async () => { await api('toi/thong-bao/doc', { id: t.id }); d.remove(); datDem(Math.max(0, TB_MOI - 1)); nhacThongBao(); }));
+}
+setInterval(() => { if (TOI && document.visibilityState === 'visible') api('toi').then(j => { if (j.tb_moi > TB_MOI) bao('🔔 Có thông báo mới của công ty'); datDem(j.tb_moi || 0); }).catch(() => {}); }, 3 * 60e3);
+document.addEventListener('visibilitychange', () => { if (TOI && document.visibilityState === 'visible') api('toi').then(j => datDem(j.tb_moi || 0)).catch(() => {}); });
+
+async function trangThongBao(el) {
+  const ds = await api('toi/thong-bao'), chua = ds.filter(t => !t.da_doc).length;
+  el.innerHTML = `<h1>Thông báo</h1><div class="hang" style="margin-bottom:12px"><span class="mo gian">${chua ? `${chua} thông báo mới` : ''}</span></div>
+   ${ds.length ? ds.map(t => `<div class="the tb ${t.da_doc ? '' : 'chua-doc'}" data-id="${t.id}">
+     <div class="hang">${t.da_doc ? '' : '<span class="cham-moi"></span>'}${t.quan_trong ? '<span class="nhan do">Quan trọng</span>' : ''}<b class="gian">${esc(t.tieu_de)}</b></div>
+     <div class="mo" style="font-size:13px">${esc(t.nguoi_gui || 'Công ty')} · ${esc(ngayGio(t.tao_luc))}${t.gui_cho ? ' · ' + esc(guiCho(t.gui_cho)) : ''}</div>
+     ${t.noi_dung ? `<div class="tb-nd">${esc(t.noi_dung)}</div>` : ''}</div>`).join('') : '<div class="the mo">Chưa có thông báo nào.</div>'}`;
+  // mở trang là coi như đã đọc những thông báo đang hiện
+  if (chua) { await api('toi/thong-bao/doc', { tat_ca: true }); datDem(0); }
+}
+
+async function trangGuiTB(el) {
+  const bp = (await api('bo-phan')).map(b => b.bo_phan).filter(Boolean), qlbp = TOI.vai_tro === 'quan_ly';
+  const dsBP = qlbp ? bp.filter(b => TOI.pham_vi.includes(b)) : bp;
+  el.innerHTML = `<h1>Gửi thông báo</h1>
+   <form class="the" id="f"><div class="hang" style="flex-direction:column;align-items:stretch">
+    <label class="o">Tiêu đề<input name="tieu_de" maxlength="200" required placeholder="VD: Nghỉ Tết Dương lịch 01/01"></label>
+    <label class="o">Nội dung<textarea name="noi_dung" rows="6" maxlength="5000" placeholder="Viết nội dung thông báo…"></textarea></label>
+    <div><b>Gửi cho</b><div class="hang" style="margin-top:6px">
+      ${qlbp ? '' : '<label><input type="radio" name="pham" value="all" checked> Toàn công ty</label>'}
+      <label><input type="radio" name="pham" value="bp" ${qlbp ? 'checked' : ''}> Chọn bộ phận</label></div>
+      <div id="chon-bp" class="hang ${qlbp ? '' : 'an'}" style="margin-top:6px;flex-wrap:wrap;gap:6px 14px">${dsBP.map(b => `<label><input type="checkbox" name="bp" value="${esc(b)}" ${qlbp && dsBP.length === 1 ? 'checked' : ''}> ${esc(b)}</label>`).join('') || '<span class="mo">Bạn chưa được giao bộ phận nào</span>'}</div></div>
+    <label><input type="checkbox" name="quan_trong"> <b>Quan trọng</b> — bật hộp nhắc ngay khi nhân viên mở app, phải bấm "Tôi đã đọc"</label>
+    <div class="hang"><span class="gian"></span><button class="nut chinh to">Gửi thông báo</button></div></div></form>
+   <h2>Đã gửi</h2><div id="ds"><p class="mo">Đang tải…</p></div>`;
+  const f = el.querySelector('#f');
+  f.querySelectorAll('[name=pham]').forEach(r => r.onchange = () => el.querySelector('#chon-bp').classList.toggle('an', f.pham.value !== 'bp'));
+  f.onsubmit = thu_(async e => {
+    e.preventDefault();
+    const chon = [...f.querySelectorAll('[name=bp]:checked')].map(x => x.value), tatCa = f.pham.value === 'all';
+    if (!tatCa && !chon.length) throw new Error('Chọn ít nhất một bộ phận');
+    if (!confirm(`Gửi thông báo "${f.tieu_de.value}" cho ${tatCa ? 'TOÀN CÔNG TY' : chon.join(', ')}?`)) return;
+    await api('thong-bao', { tieu_de: f.tieu_de.value, noi_dung: f.noi_dung.value, bo_phan: tatCa ? [] : chon, quan_trong: f.quan_trong.checked });
+    f.reset(); el.querySelector('#chon-bp').classList.toggle('an', !qlbp); bao('Đã gửi thông báo'); veDS();
+  });
+  const veDS = async () => {
+    const ds = await api('thong-bao');
+    el.querySelector('#ds').innerHTML = ds.length ? `<div class="cuon"><table><tr><th>Lúc gửi</th><th>Tiêu đề</th><th>Gửi cho</th><th>Người gửi</th><th class="so">Đã xem</th><th></th></tr>
+      ${ds.map(t => `<tr style="${t.thu_hoi ? 'opacity:.5' : ''}"><td>${esc(ngayGio(t.tao_luc))}</td><td>${t.quan_trong ? '<span class="nhan do">!</span> ' : ''}${esc(t.tieu_de)}${t.thu_hoi ? ' <span class="nhan">Đã thu hồi</span>' : ''}</td>
+        <td>${esc(guiCho(t.gui_cho))}</td><td>${esc(t.nguoi_gui || '')}</td><td class="so"><a href="#" data-xem="${t.id}">${t.so_doc}/${t.so_nhan}</a></td>
+        <td>${t.nguoi === TOI.id || TOI.vai_tro === 'giam_doc' ? `<button class="nut nho" data-th="${t.id}" data-kp="${t.thu_hoi ? 1 : ''}">${t.thu_hoi ? 'Khôi phục' : 'Thu hồi'}</button>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="mo">Chưa gửi thông báo nào.</p>';
+    el.querySelectorAll('[data-th]').forEach(b => b.onclick = thu_(async () => {
+      if (!b.dataset.kp && !confirm('Thu hồi thông báo này? Nhân viên sẽ không thấy nữa.')) return;
+      await api('thong-bao/thu-hoi', { id: +b.dataset.th, khoi_phuc: !!b.dataset.kp }); veDS();
+    }));
+    el.querySelectorAll('[data-xem]').forEach(a => a.onclick = thu_(async e => {
+      e.preventDefault(); const t = ds.find(x => x.id === +a.dataset.xem), ng = await api('thong-bao/nguoi-doc?id=' + t.id), chua = ng.filter(x => !x.luc);
+      hop(`<h2 style="margin-bottom:2px">${esc(t.tieu_de)}</h2><p class="mo" style="margin-top:0">Đã xem ${ng.length - chua.length}/${ng.length} · <b>${chua.length} người chưa xem</b></p>
+        <div class="cuon" style="max-height:60vh"><table><tr><th>Mã</th><th>Họ tên</th><th>Bộ phận</th><th>Đã xem lúc</th></tr>
+        ${ng.map(x => `<tr><td>${esc(x.ma)}</td><td>${esc(x.ho_ten)}</td><td>${esc(x.bo_phan || '')}</td><td>${x.luc ? esc(ngayGio(x.luc)) : '<span class="nhan vang">Chưa xem</span>'}</td></tr>`).join('')}</table></div>
+        <div class="hang" style="margin-top:10px"><button class="nut" id="xx">Xuất Excel</button><span class="gian"></span><button class="nut" data-dong>Đóng</button></div>`,
+        d => d.querySelector('#xx').onclick = () => xuatExcel(`da-xem-thong-bao-${t.id}.xlsx`, [['Mã', 'Họ tên', 'Bộ phận', 'Đã xem lúc'], ...ng.map(x => [x.ma, x.ho_ten, x.bo_phan, x.luc || 'Chưa xem'])]));
+    }));
+  };
+  await veDS();
+}
+
 // =============== CÁ NHÂN ===============
 async function trangNha(el) {
   const c = await api('toi/cong?thang=' + thangNay()), hn = c.ngay.indexOf(homNay()), d = c.dong.ngay[hn] || {};
   const com = await api('toi/com');
+  const tbMoi = TB_MOI ? (await api('toi/thong-bao')).filter(t => !t.da_doc).slice(0, 3) : [];
   el.innerHTML = `${theCaiApp()}<h1>Xin chào, ${esc(TOI.ho_ten)}</h1>
+   ${tbMoi.map(t => `<a class="the tb-moi" href="#thong-bao"><span class="nhan ${t.quan_trong ? 'do' : 'xanh'}">${t.quan_trong ? 'Quan trọng' : 'Mới'}</span> <b>${esc(t.tieu_de)}</b><div class="mo">${esc(ngayGio(t.tao_luc))} · bấm để đọc</div></a>`).join('')}
    <div class="luoi" style="margin-bottom:14px">
     <div class="o-so"><div class="mo">Hôm nay ${ngayVN(homNay())}</div><div class="so-lon">${d.v ? esc(d.v) + (d.r ? ' – ' + esc(d.r) : '') : '—'}</div><div class="mo">${d.v ? 'giờ vào – giờ ra' : 'chưa có lượt chấm'}</div></div>
     <div class="o-so"><div class="mo">Công tháng này</div><div class="so-lon">${so(c.dong.ngay_cong)}</div><div class="mo">ngày · TC ${so(c.dong.gio_tc)} giờ</div></div>

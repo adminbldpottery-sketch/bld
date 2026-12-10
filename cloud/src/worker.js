@@ -21,6 +21,9 @@ function layCookie(req) {
 }
 const NV_COT = ['ma', 'ho_ten', 'bo_phan', 'to_nhom', 'cong_ty', 'chuc_vu', 'quoc_tich', 'loai_ld', 'ngay_vao', 'ngay_nghi', 'ly_do_nghi', 'ngay_sinh', 'gioi_tinh',
   'cccd', 'cccd_ngay_cap', 'cccd_noi_cap', 'dan_toc', 'ton_giao', 'que_quan', 'tam_tru', 'sdt', 'trinh_do', 'so_bhxh', 'ngay_dong_bh', 'ghi_chu', 'ca', 'mon_mac_dinh'];
+// thông báo gửi tới tôi: chưa thu hồi, gửi toàn công ty hoặc có bộ phận của tôi (tham số: bo_phan)
+const TB_CHO_TOI = `t.thu_hoi=0 and (t.gui_cho is null or exists (select 1 from json_each(t.gui_cho) j where j.value = ?))`;
+const tbNhan = gc => { const bp = json(gc, []); return bp.length ? `bo_phan in (${bp.map(() => '?').join(',')})` : '1'; };
 const conLam = ngay => `(ngay_nghi is null or ngay_nghi = '' or ngay_nghi > '${ngay}')`;
 const gonNV = u => ({ id: u.id, ma: u.ma, ho_ten: u.ho_ten, bo_phan: u.bo_phan, chuc_vu: u.chuc_vu, vai_tro: u.vai_tro, ten_vai_tro: VAI_TRO[u.vai_tro]?.ten,
   quyen: VAI_TRO[u.vai_tro]?.quyen || [], pham_vi: json(u.pham_vi, []), cho_cham_dt: u.cho_cham_dt, cham_ngoai: u.cham_ngoai, mon_mac_dinh: u.mon_mac_dinh });
@@ -197,7 +200,54 @@ async function xuLy(req, env, url) {
   const toi = await toiLa(req);
   if (!toi) throw new Loi(401, 'Chưa đăng nhập');
 
-  if (dd === '/api/toi') return { toi: gonNV(toi), cong_ty: await cauHinh('ten_cong_ty', ''), bua_an: await cauHinh('bua_an', []) };
+  if (dd === '/api/toi') return { toi: gonNV(toi), cong_ty: await cauHinh('ten_cong_ty', ''), bua_an: await cauHinh('bua_an', []), tb_moi: (await one(`select count(*) n from thong_bao t where ${TB_CHO_TOI} and not exists (select 1 from thong_bao_doc d where d.tb_id=t.id and d.nv_id=?)`, toi.bo_phan || '', toi.id)).n };
+
+  // ===== THÔNG BÁO =====
+  if (dd === '/api/toi/thong-bao' && m === 'GET') {
+    return all(`select t.id, t.tieu_de, t.noi_dung, t.quan_trong, t.tao_luc, t.gui_cho, n.ho_ten nguoi_gui, d.luc da_doc
+      from thong_bao t left join nhan_vien n on n.id=t.nguoi left join thong_bao_doc d on d.tb_id=t.id and d.nv_id=?
+      where ${TB_CHO_TOI} order by t.id desc limit 60`, toi.id, toi.bo_phan || '');
+  }
+  if (dd === '/api/toi/thong-bao/doc' && m === 'POST') {
+    const ids = (body.tat_ca ? (await all(`select id from thong_bao t where ${TB_CHO_TOI}`, toi.bo_phan || '')).map(x => x.id) : [body.id]).map(Number).filter(Boolean);
+    if (ids.length) await batch(ids.map(id => prep('insert or ignore into thong_bao_doc(tb_id,nv_id) values(?,?)', id, toi.id)));
+    return { ok: true };
+  }
+  if (dd === '/api/thong-bao' && m === 'GET') {
+    chan(toi, 'tb_gui');
+    const pv = phamVi(toi), dk = pv ? ' where t.nguoi=?' : '', p = pv ? [toi.id] : [];
+    const ds = await all(`select t.*, n.ho_ten nguoi_gui, (select count(*) from thong_bao_doc d where d.tb_id=t.id) so_doc
+      from thong_bao t left join nhan_vien n on n.id=t.nguoi${dk} order by t.id desc limit 100`, ...p);
+    for (const t of ds) t.so_nhan = (await one(`select count(*) n from nhan_vien where ${conLam(homNay())} and ${tbNhan(t.gui_cho)}`, ...json(t.gui_cho, []))).n;
+    return ds;
+  }
+  if (dd === '/api/thong-bao' && m === 'POST') {
+    chan(toi, 'tb_gui');
+    const tieu_de = String(body.tieu_de || '').trim().slice(0, 200), noi_dung = String(body.noi_dung || '').trim().slice(0, 5000);
+    if (!tieu_de) throw sai('Cần nhập tiêu đề');
+    let bp = Array.isArray(body.bo_phan) ? [...new Set(body.bo_phan.map(String).filter(Boolean))] : [];
+    const pv = phamVi(toi);
+    if (pv) { if (!bp.length) throw cam('Quản lý bộ phận chỉ gửi được cho bộ phận mình quản lý — hãy chọn bộ phận'); bp.forEach(b => trongPhamVi(toi, b)); }
+    const r = await run('insert into thong_bao(tieu_de,noi_dung,gui_cho,quan_trong,nguoi) values(?,?,?,?,?)', tieu_de, noi_dung, bp.length ? JSON.stringify(bp) : null, body.quan_trong ? 1 : 0, toi.id);
+    if (r.meta?.last_row_id) await run('insert or ignore into thong_bao_doc(tb_id,nv_id) values(?,?)', r.meta.last_row_id, toi.id);   // người gửi coi như đã đọc
+    await ghiNhatKy(toi.id, 'thong_bao', { tieu_de, gui_cho: bp.length ? bp : 'toàn công ty' });
+    return { ok: true, id: r.meta?.last_row_id };
+  }
+  if (dd === '/api/thong-bao/thu-hoi' && m === 'POST') {
+    chan(toi, 'tb_gui');
+    const t = await one('select * from thong_bao where id=?', body.id); if (!t) throw sai('Không tìm thấy thông báo');
+    if (t.nguoi !== toi.id && toi.vai_tro !== 'giam_doc') throw cam('Chỉ người gửi hoặc Giám đốc được thu hồi');
+    await run('update thong_bao set thu_hoi=? where id=?', body.khoi_phuc ? 0 : 1, t.id);
+    await ghiNhatKy(toi.id, body.khoi_phuc ? 'thong_bao_khoi_phuc' : 'thong_bao_thu_hoi', { id: t.id, tieu_de: t.tieu_de });
+    return { ok: true };
+  }
+  if (dd === '/api/thong-bao/nguoi-doc' && m === 'GET') {
+    chan(toi, 'tb_gui');
+    const t = await one('select * from thong_bao where id=?', q.get('id')); if (!t) throw sai('Không tìm thấy thông báo');
+    if (phamVi(toi) && t.nguoi !== toi.id) throw cam('Bạn không xem được thông báo này');
+    return all(`select n.ma, n.ho_ten, n.bo_phan, d.luc from nhan_vien n left join thong_bao_doc d on d.tb_id=? and d.nv_id=n.id
+      where ${conLam(homNay())} and ${tbNhan(t.gui_cho)} order by d.luc is not null, n.bo_phan, n.ma`, t.id, ...json(t.gui_cho, []));
+  }
   if (dd === '/api/doi-mat-khau' && m === 'POST') {
     if (!await dungMK(String(body.cu || ''), toi.mat_khau)) throw sai('Mật khẩu/PIN hiện tại không đúng');
     if (!canMK(toi.vai_tro).test(body.moi || '')) throw sai(loiMK(toi.vai_tro));
