@@ -38,6 +38,41 @@ async function docExcel(file) { await napXLSX(); return XLSX.read(await file.arr
 function xuatExcel(ten, hang) { napXLSX().then(() => { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(hang), 'Sheet1'); XLSX.writeFile(wb, ten); }); }
 const tieuDeIn = (ten, phu = '') => `<div class="chi-in tieu-de-in"><div style="text-align:left;font-size:11px">${esc(CTY)}</div><b>${esc(ten)}</b>${phu ? `<div>${esc(phu)}</div>` : ''}</div>`;
 
+// ---------------- cài app lên điện thoại (PWA) ----------------
+let nhacCai = null;
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); nhacCai = e; document.querySelectorAll('.nut-cai-ngay').forEach(b => b.classList.remove('an')); });
+addEventListener('appinstalled', () => { nhacCai = null; document.querySelectorAll('.the-cai-app').forEach(x => x.remove()); bao('Đã cài app — mở bằng biểu tượng "Chấm công BLĐ" ngoài màn hình chính'); });
+const daCaiApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const loaiMay = () => { const u = navigator.userAgent; return /Zalo|FBAN|FBAV|FB_IAB|Instagram|Messenger/i.test(u) ? 'trong_app' : /iPhone|iPad|iPod/i.test(u) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'ios' : /Android/i.test(u) ? 'android' : 'may_tinh'; };
+const BUOC_CAI = {
+  trong_app: ['Bạn đang mở link trong <b>Zalo/Facebook</b> — ở đây không cài được.', 'Bấm nút <b>⋯</b> (hoặc ⋮) góc trên bên phải → chọn <b>Mở bằng trình duyệt</b> (Chrome hoặc Safari).', 'Rồi làm lại theo hướng dẫn cài.'],
+  ios: ['Mở link bằng <b>Safari</b> (trình duyệt la bàn xanh).', 'Bấm nút <b>Chia sẻ</b> (ô vuông có mũi tên chỉ lên) ở thanh dưới cùng.', 'Kéo xuống, chọn <b>Thêm vào MH chính</b> (Add to Home Screen) → bấm <b>Thêm</b>.', 'Ra màn hình chính, mở biểu tượng <b>Chấm công BLĐ</b>.'],
+  android: ['Mở link bằng <b>Chrome</b>.', 'Bấm nút <b>Cài app</b> bên dưới — hoặc bấm <b>⋮</b> góc trên phải → <b>Cài đặt ứng dụng</b> / <b>Thêm vào màn hình chính</b>.', 'Bấm <b>Cài đặt</b>. Biểu tượng <b>Chấm công BLĐ</b> sẽ hiện ngoài màn hình chính.'],
+  may_tinh: ['Trên Chrome/Edge: bấm biểu tượng <b>Cài đặt</b> ở cuối thanh địa chỉ (hình màn hình có mũi tên).', 'Trên điện thoại: mở cùng địa chỉ này rồi làm theo hướng dẫn.'],
+};
+function hopCaiApp() {
+  const m = loaiMay();
+  hop(`<h2>📲 Cài app lên điện thoại</h2><p class="mo" style="margin-top:0">Cài một lần, sau đó mở như app bình thường — không cần tải từ CH Play / App Store, không tốn dung lượng.</p>
+    <ol style="padding-left:20px;line-height:1.7">${BUOC_CAI[m].map(b => `<li>${b}</li>`).join('')}</ol>
+    <div class="hang"><button class="nut chinh nut-cai-ngay ${nhacCai && m !== 'ios' ? '' : 'an'}">Cài app ngay</button><button class="nut" data-dong>Đóng</button></div>`,
+    d => d.querySelector('.nut-cai-ngay').onclick = async () => { if (!nhacCai) return; nhacCai.prompt(); await nhacCai.userChoice; nhacCai = null; d.remove(); });
+}
+const theCaiApp = () => daCaiApp() ? '' : `<div class="the the-cai-app khong-in" style="display:flex;gap:12px;align-items:center;background:var(--chinh-nhat);border-color:#bcd8c7">
+  <img src="/icon/icon-192.png" alt="" style="width:44px;height:44px;border-radius:10px"><div class="gian"><b>Cài app lên điện thoại</b><div class="mo">Mở nhanh để chấm công, đặt cơm, xem lương</div></div>
+  <button class="nut chinh" onclick="hopCaiApp()">Cài app</button></div>`;
+function inHuongDanCai() {
+  const w = open('', '_blank'), url = location.origin, q = qrcode(0, 'M'); q.addData(url); q.make();
+  const khoi = (t, ds) => `<div class="k"><h3>${t}</h3><ol>${ds.map(b => `<li>${b}</li>`).join('')}</ol></div>`;
+  w.document.write(`<!doctype html><meta charset="utf-8"><title>Hướng dẫn cài app chấm công</title><style>@page{size:A4;margin:12mm}body{font-family:system-ui;margin:0;color:#111}h1{text-align:center;margin:0 0 4px;font-size:30px}.c{text-align:center;font-size:15px;margin-bottom:10px}.qr{text-align:center}.qr img{width:70mm;height:70mm}.u{text-align:center;font-size:17px;font-weight:700;margin:4px 0 14px}.l{display:grid;grid-template-columns:1fr 1fr;gap:6mm}.k{border:2px solid #1f3a2d;border-radius:4mm;padding:2mm 5mm;font-size:14.5px;line-height:1.55}.k h3{margin:2mm 0;color:#1f3a2d}.k ol{padding-left:18px;margin:0 0 2mm}.d{grid-column:1/-1}</style>
+    <div class="c">${esc(CTY)}</div><h1>APP CHẤM CÔNG – ĐẶT CƠM – PHIẾU LƯƠNG</h1><div class="c">Quét mã QR bằng camera điện thoại để mở app</div>
+    <div class="qr"><img src="${q.createDataURL(8, 0)}"></div><div class="u">${esc(url)}</div>
+    <div class="l">${khoi('📱 Điện thoại Android', BUOC_CAI.android.map(s => s.replace('bên dưới', 'trên màn hình')))}${khoi('🍎 iPhone', BUOC_CAI.ios)}
+    <div class="d">${khoi('🔑 Lần đầu đăng nhập', ['Mở app → chọn tab <b>Lần đầu sử dụng</b>.', 'Nhập <b>Mã nhân viên</b> và <b>Mã kích hoạt</b> (6 số, tổ trưởng / quản lý xưởng phát).', 'Tự đặt <b>mã PIN 6 số</b> — nhớ kỹ, không cho người khác biết. Lần sau chỉ cần Mã NV + PIN.'])}</div>
+    <div class="d">${khoi('⚠️ Mở link từ Zalo / Facebook', BUOC_CAI.trong_app)}</div></div><script>onload=()=>print()<\/script>`);
+  w.document.close();
+}
+
 // ---------------- đăng nhập ----------------
 async function batDau() {
   try { const j = await api('toi'); TOI = j.toi; CTY = j.cong_ty; BUA = j.bua_an; } catch { TOI = null; }
@@ -68,7 +103,7 @@ async function manDangNhap() {
       <label class="o">Mã nhân viên<input name="ma" inputmode="numeric" required></label>
       <label class="o">Mã kích hoạt<input name="ma_kich_hoat" inputmode="numeric" required></label>
       <label class="o">Mã PIN mới (6 số — quản lý/nhân sự/kế toán dùng mật khẩu ≥ 8 ký tự)<input name="mat_khau" type="password" required></label>
-      <button class="nut chinh to">Kích hoạt</button></form></div></div>`;
+      <button class="nut chinh to">Kích hoạt</button></form></div>${theCaiApp()}</div>`;
   el.querySelectorAll('.tab button').forEach(b => b.onclick = () => { el.querySelectorAll('.tab button').forEach(x => x.classList.toggle('dang', x === b)); el.querySelector('#dn').classList.toggle('an', b.dataset.t !== 'dn'); el.querySelector('#kh').classList.toggle('an', b.dataset.t !== 'kh'); });
   el.querySelector('#dn').onsubmit = thu_(async e => { e.preventDefault(); await api('dang-nhap', Object.fromEntries(new FormData(e.target))); batDau(); });
   el.querySelector('#kh').onsubmit = thu_(async e => { e.preventDefault(); await api('kich-hoat', Object.fromEntries(new FormData(e.target))); batDau(); });
@@ -82,6 +117,7 @@ const TRANG = [
   { id: 'cong-toi', ten: 'Bảng công của tôi', nhom: 'Cá nhân', hien: () => true, ve: trangCongToi },
   { id: 'luong-toi', ten: 'Phiếu lương', nhom: 'Cá nhân', hien: () => true, ve: trangLuongToi },
   { id: 'phep-toi', ten: 'Xin nghỉ phép', nhom: 'Cá nhân', hien: () => true, ve: trangPhepToi },
+  { id: 'cai-app', ten: '📲 Cài app lên điện thoại', nhom: 'Cá nhân', hien: () => !daCaiApp(), ve: el => { el.innerHTML = '<h1>Cài app lên điện thoại</h1>' + theCaiApp(); hopCaiApp(); } },
   { id: 'diem-danh', ten: 'Điểm danh · Báo cơm · Tăng ca', nhom: 'Quản lý', hien: () => co('cong_xem'), ve: trangDiemDanh },
   { id: 'quan-so', ten: 'Quân số hôm nay', nhom: 'Quản lý', hien: () => co('cong_xem'), ve: trangQuanSo },
   { id: 'duyet-phep', ten: 'Duyệt nghỉ phép', nhom: 'Quản lý', hien: () => co('phep_duyet'), ve: trangDuyetPhep },
@@ -132,7 +168,7 @@ async function oBoPhan(id, tatCa = true) {
 async function trangNha(el) {
   const c = await api('toi/cong?thang=' + thangNay()), hn = c.ngay.indexOf(homNay()), d = c.dong.ngay[hn] || {};
   const com = await api('toi/com');
-  el.innerHTML = `<h1>Xin chào, ${esc(TOI.ho_ten)}</h1>
+  el.innerHTML = `${theCaiApp()}<h1>Xin chào, ${esc(TOI.ho_ten)}</h1>
    <div class="luoi" style="margin-bottom:14px">
     <div class="o-so"><div class="mo">Hôm nay ${ngayVN(homNay())}</div><div class="so-lon">${d.v ? esc(d.v) + (d.r ? ' – ' + esc(d.r) : '') : '—'}</div><div class="mo">${d.v ? 'giờ vào – giờ ra' : 'chưa có lượt chấm'}</div></div>
     <div class="o-so"><div class="mo">Công tháng này</div><div class="so-lon">${so(c.dong.ngay_cong)}</div><div class="mo">ngày · TC ${so(c.dong.gio_tc)} giờ</div></div>
@@ -369,7 +405,7 @@ async function trangTaiKhoan(el) {
    <details class="the khong-in"><summary style="cursor:pointer;font-weight:600">Mỗi vai trò được làm gì?</summary><div class="cuon" style="margin-top:10px"><table>${Object.entries(VAI_MO).map(([k, [ai, lam]]) => `<tr><td style="white-space:nowrap"><b>${VAI[k]}</b><div class="mo">${ai}</div></td><td>${lam}</td></tr>`).join('')}</table></div>
    <p class="mo" style="margin-bottom:0">Chỉ Giám đốc và Quản lý xưởng vào được trang này. Giám đốc giao mọi vai trò; Quản lý xưởng giao được Quản lý bộ phận và Nhân viên. Mọi thay đổi được ghi nhật ký.</p></details>
    <div class="hang khong-in" style="margin-bottom:12px"><input id="tim" placeholder="Tìm mã, tên…"><select id="loc"><option value="qt">Tài khoản quản lý & quản trị</option><option value="">Tất cả nhân viên</option><option value="chua">Chưa kích hoạt</option></select>${await oBoPhan('bp')}<span class="gian"></span>
-   <button class="nut chinh" id="cap">+ Cấp tài khoản / giao quyền</button><button class="nut" id="in-kh">In phiếu kích hoạt</button></div><div id="kq"></div>`;
+   <button class="nut chinh" id="cap">+ Cấp tài khoản / giao quyền</button><button class="nut" id="in-kh">In phiếu kích hoạt</button><button class="nut" id="in-hd">In hướng dẫn cài app</button></div><div id="kq"></div>`;
   let ds = [];
   const loc = () => { const t = $('#tim').value.toLowerCase(), k = $('#loc').value; return ds.filter(x => (!t || (x.ma + ' ' + x.ho_ten).toLowerCase().includes(t)) && (k !== 'qt' || x.vai_tro !== 'nhan_vien') && (k !== 'chua' || !x.da_kich_hoat)); };
   const ve = () => {
@@ -392,6 +428,7 @@ async function trangTaiKhoan(el) {
       d.querySelector('#tiep').onclick = () => { const ma = d.querySelector('#chon').value.split(' – ')[0].trim(), nv = tat.find(x => x.ma === ma); if (!nv) return bao('Chọn một người trong danh sách', true); d.remove(); phanQuyen(nv, tai); };
     });
   });
+  $('#in-hd').onclick = inHuongDanCai;
   $('#in-kh').onclick = () => {
     const l = loc().filter(x => !x.da_kich_hoat && x.ma_kich_hoat); if (!l.length) return bao('Không có ai đang chờ kích hoạt trong danh sách đang lọc', true);
     inPhieuKichHoat(l);
