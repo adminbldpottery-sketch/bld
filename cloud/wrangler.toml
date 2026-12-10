@@ -13,11 +13,12 @@ run_worker_first = ["/api/*"]
 [[d1_databases]]
 binding = "DB"
 database_name = "cham-cong-bld"
-database_id = "00000000-0000-0000-0000-000000000000"   # thay bằng id thật khi tạo D1 trên Cloudflare
+database_id = "1c46c5e5-664d-4001-b816-c62ac53c1bc2"
 
-[[r2_buckets]]
-binding = "ANH"
-bucket_name = "cham-cong-bld-anh"
+# Bật lại khi đã Enable R2 trên Cloudflare:
+# [[r2_buckets]]
+# binding = "ANH"
+# bucket_name = "cham-cong-bld-anh"
 
 # 2h sáng giờ VN: xóa ảnh chấm công quá hạn, phiên hết hạn
 [triggers]
