@@ -11,7 +11,7 @@ const THU = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 const thu = iso => THU[new Date(iso + 'T00:00:00Z').getUTCDay()];
 const MON = { man: 'Mặn', chay: 'Chay', bun: 'Bún', khong: 'Không ăn' };
 const MA_NGHI = { PN: 'Phép năm', PN2: 'Phép năm ½', CP: 'Có phép', CP2: 'Có phép ½', KP: 'Không phép', KP2: 'Không phép ½', BN: 'Báo nghỉ', QBT: 'Quên bấm thẻ', OM: 'Ốm', L: 'Lễ' };
-const VAI = { giam_doc: 'Giám đốc', nhan_su: 'Nhân sự (HCNS)', ke_toan: 'Kế toán', quan_ly: 'Quản lý bộ phận', nhan_vien: 'Nhân viên' };
+const VAI = { giam_doc: 'Giám đốc', quan_ly_xuong: 'Quản lý xưởng', nhan_su: 'Nhân sự (HCNS)', ke_toan: 'Kế toán', quan_ly: 'Quản lý bộ phận', nhan_vien: 'Nhân viên' };
 let TOI = null, CTY = '', BUA = [];
 
 // ---------------- gọi máy chủ ----------------
@@ -318,7 +318,7 @@ const TRUONG_NV = [['ma', 'Mã NV'], ['ho_ten', 'Họ tên'], ['bo_phan', 'Bộ 
 async function trangNhanVien(el) {
   el.innerHTML = `<h1>Hồ sơ nhân viên</h1><div class="hang khong-in" style="margin-bottom:12px"><input id="tim" placeholder="Tìm mã, tên…">${await oBoPhan('bp')}
    <select id="tt"><option value="">Đang làm</option><option value="nghi">Đã nghỉ</option><option value="tat_ca">Tất cả</option></select><span class="gian"></span>
-   ${co('ns_sua') ? '<button class="nut chinh" id="them">+ Thêm</button><button class="nut" id="nhap">Nhập Excel</button>' : ''}<button class="nut" id="xuat">Xuất Excel</button><button class="nut" onclick="print()">In danh sách</button>${co('tk_sua') ? '<button class="nut" id="the">In thẻ QR</button>' : ''}</div><div id="kq"></div>`;
+   ${co('ns_sua') ? '<button class="nut chinh" id="them">+ Thêm</button><button class="nut" id="nhap">Nhập Excel</button>' : ''}<button class="nut" id="xuat">Xuất Excel</button><button class="nut" onclick="print()">In danh sách</button>${co('ns_sua') || co('tk_sua') ? '<button class="nut" id="the">In thẻ QR</button>' : ''}</div><div id="kq"></div>`;
   let ds = [];
   const ve = () => {
     const t = $('#tim').value.toLowerCase(), l = ds.filter(x => !t || (x.ma + ' ' + x.ho_ten).toLowerCase().includes(t));
@@ -357,16 +357,17 @@ function suaNV(nv, xong) {
 // ----- tài khoản & phân quyền -----
 const VAI_MO = {
   giam_doc: ['Toàn quyền', 'Mọi việc · giao vai trò Nhân sự/Kế toán · duyệt & phát hành phiếu lương · xem nhật ký thao tác'],
-  nhan_su: ['Phòng HCNS', 'Hồ sơ NV · cấp tài khoản · chấm công & sửa công · nhập máy MITA · duyệt phép · cơm · máy tính bảng · cài đặt. Không xem lương'],
+  quan_ly_xuong: ['Quản đốc toàn xưởng', 'Cấp tài khoản & phân quyền (cùng Giám đốc) · xem toàn xưởng: điểm danh · báo cơm · tăng ca · duyệt phép · quân số · bảng công. Không xem lương, CCCD'],
+  nhan_su: ['Phòng HCNS', 'Hồ sơ NV · chấm công & sửa công · nhập máy MITA · duyệt phép · cơm · máy tính bảng · cài đặt. Không xem lương'],
   ke_toan: ['Phòng Kế toán', 'Xem công & cơm · nhập bảng lương · gửi GĐ duyệt · in phiếu lương · trả lời thắc mắc lương. Không sửa công'],
   quan_ly: ['Tổ trưởng / Quản đốc', 'Chỉ bộ phận được giao: điểm danh · báo cơm · đặt cơm thay NV · tăng ca · duyệt phép · quân số · xem bảng công. Không xem lương, CCCD'],
   nhan_vien: ['Công nhân, nhân viên', 'Chỉ dữ liệu của mình: đặt cơm · xem công · xem phiếu lương · xin phép · chấm công điện thoại (nếu bật)'],
 };
-const VAI_QT = ['giam_doc', 'nhan_su', 'ke_toan'];
+const VAI_QT = ['giam_doc', 'quan_ly_xuong', 'nhan_su', 'ke_toan'];
 async function trangTaiKhoan(el) {
   el.innerHTML = `<h1>Tài khoản & phân quyền</h1>
    <details class="the khong-in"><summary style="cursor:pointer;font-weight:600">Mỗi vai trò được làm gì?</summary><div class="cuon" style="margin-top:10px"><table>${Object.entries(VAI_MO).map(([k, [ai, lam]]) => `<tr><td style="white-space:nowrap"><b>${VAI[k]}</b><div class="mo">${ai}</div></td><td>${lam}</td></tr>`).join('')}</table></div>
-   <p class="mo" style="margin-bottom:0">Giám đốc mới giao được vai trò Giám đốc, Nhân sự, Kế toán. Nhân sự giao được Quản lý bộ phận. Mọi thay đổi được ghi nhật ký.</p></details>
+   <p class="mo" style="margin-bottom:0">Chỉ Giám đốc và Quản lý xưởng vào được trang này. Giám đốc giao mọi vai trò; Quản lý xưởng giao được Quản lý bộ phận và Nhân viên. Mọi thay đổi được ghi nhật ký.</p></details>
    <div class="hang khong-in" style="margin-bottom:12px"><input id="tim" placeholder="Tìm mã, tên…"><select id="loc"><option value="qt">Tài khoản quản lý & quản trị</option><option value="">Tất cả nhân viên</option><option value="chua">Chưa kích hoạt</option></select>${await oBoPhan('bp')}<span class="gian"></span>
    <button class="nut chinh" id="cap">+ Cấp tài khoản / giao quyền</button><button class="nut" id="in-kh">In phiếu kích hoạt</button></div><div id="kq"></div>`;
   let ds = [];

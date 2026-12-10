@@ -28,7 +28,8 @@ npm run dev                    # http://localhost:8790
 | Vai trò | Được làm |
 |---|---|
 | **Giám đốc** | Mọi thứ · giao vai trò · **duyệt & phát hành phiếu lương** · xem nhật ký |
-| **Nhân sự (HCNS)** | Hồ sơ NV, cấp mã kích hoạt, chấm công & sửa công, phép, cơm, máy tính bảng, cài đặt. **Không xem lương** |
+| **Quản lý xưởng** | **Cấp tài khoản & phân quyền** (cùng Giám đốc), xem toàn xưởng: điểm danh, cơm, tăng ca, duyệt phép, quân số, bảng công. Không xem lương, CCCD |
+| **Nhân sự (HCNS)** | Hồ sơ NV, chấm công & sửa công, phép, cơm, máy tính bảng, cài đặt. **Không xem lương** |
 | **Kế toán** | Xem công & cơm, nhập bảng lương, gửi duyệt, trả lời thắc mắc lương, in phiếu |
 | **Quản lý bộ phận** | Chỉ bộ phận mình: phiếu điểm danh – báo cơm – tăng ca, **đặt cơm thay NV**, duyệt phép, quân số. Không xem lương, không xem CCCD |
 | **Nhân viên** | Chấm công điện thoại (nếu được bật), đặt cơm, xem bảng công, xem phiếu lương (nhập lại PIN), xin phép, thắc mắc lương |

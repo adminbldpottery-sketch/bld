@@ -271,7 +271,7 @@ async function xuLy(req, env, url) {
     if (q.get('bo_phan')) { sql += ' and bo_phan=?'; p.push(q.get('bo_phan')); }
     const rows = await all(sql + ' order by bo_phan, ma', ...p);
     const xemTK = coQuyen(toi, 'tk_sua');
-    return rows.map(r => { const { mat_khau, ...x } = r; x.da_kich_hoat = !!mat_khau; if (!xemTK) { delete x.ma_kich_hoat; } if (toi.vai_tro === 'quan_ly') { delete x.cccd; delete x.so_bhxh; } return x; });
+    return rows.map(r => { const { mat_khau, ...x } = r; x.da_kich_hoat = !!mat_khau; if (!xemTK) { delete x.ma_kich_hoat; } if (['quan_ly', 'quan_ly_xuong'].includes(toi.vai_tro)) { delete x.cccd; delete x.so_bhxh; } return x; });
   }
   if (dd === '/api/bo-phan') {
     const l = locBoPhan(toi);
@@ -310,8 +310,8 @@ async function xuLy(req, env, url) {
     const doi = {};
     if (body.vai_tro !== undefined && body.vai_tro !== nv.vai_tro) {
       if (!VAI_TRO[body.vai_tro]) throw sai('Vai trò không hợp lệ');
-      if (toi.vai_tro !== 'giam_doc' && (['giam_doc', 'nhan_su', 'ke_toan'].includes(body.vai_tro) || ['giam_doc', 'nhan_su', 'ke_toan'].includes(nv.vai_tro)))
-        throw cam('Chỉ giám đốc được giao/thu hồi vai trò Giám đốc, Nhân sự, Kế toán');
+      if (toi.vai_tro !== 'giam_doc' && (['giam_doc', 'quan_ly_xuong', 'nhan_su', 'ke_toan'].includes(body.vai_tro) || ['giam_doc', 'quan_ly_xuong', 'nhan_su', 'ke_toan'].includes(nv.vai_tro)))
+        throw cam('Chỉ giám đốc được giao/thu hồi vai trò Giám đốc, Quản lý xưởng, Nhân sự, Kế toán');
       doi.vai_tro = body.vai_tro;
       if ((body.vai_tro === 'nhan_vien') !== (nv.vai_tro === 'nhan_vien')) { doi.mat_khau = null; doi.ma_kich_hoat = maSo(); }  // đổi loại mật khẩu → kích hoạt lại
     }
@@ -319,8 +319,8 @@ async function xuLy(req, env, url) {
     if (body.cho_cham_dt !== undefined) doi.cho_cham_dt = body.cho_cham_dt ? 1 : 0;
     if (body.cham_ngoai !== undefined) doi.cham_ngoai = body.cham_ngoai ? 1 : 0;
     if (body.go_may) doi.may_dt = null;
-    if (body.cap_lai && toi.vai_tro !== 'giam_doc' && ['giam_doc', 'nhan_su', 'ke_toan'].includes(nv.vai_tro))
-      throw cam('Chỉ giám đốc được cấp lại mật khẩu cho tài khoản Giám đốc, Nhân sự, Kế toán');
+    if (body.cap_lai && toi.vai_tro !== 'giam_doc' && ['giam_doc', 'quan_ly_xuong', 'nhan_su', 'ke_toan'].includes(nv.vai_tro))
+      throw cam('Chỉ giám đốc được cấp lại mật khẩu cho tài khoản Giám đốc, Quản lý xưởng, Nhân sự, Kế toán');
     if (body.cap_lai) { doi.mat_khau = null; doi.ma_kich_hoat = maSo(); doi.sai_so = 0; doi.khoa_den = null; }
     const k = Object.keys(doi);
     if (k.length) await run(`update nhan_vien set ${k.map(x => x + '=?').join(',')} where id=?`, ...k.map(x => doi[x]), nv.id);
