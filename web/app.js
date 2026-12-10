@@ -86,6 +86,7 @@ const TRANG = [
   { id: 'quan-so', ten: 'Quân số hôm nay', nhom: 'Quản lý', hien: () => co('cong_xem'), ve: trangQuanSo },
   { id: 'duyet-phep', ten: 'Duyệt nghỉ phép', nhom: 'Quản lý', hien: () => co('phep_duyet'), ve: trangDuyetPhep },
   { id: 'nhan-vien', ten: 'Hồ sơ nhân viên', nhom: 'Nhân sự', hien: () => co('ns_xem'), ve: trangNhanVien },
+  { id: 'tai-khoan', ten: 'Tài khoản & phân quyền', nhom: 'Nhân sự', hien: () => co('tk_sua'), ve: trangTaiKhoan },
   { id: 'bang-cong', ten: 'Bảng chấm công', nhom: 'Nhân sự', hien: () => co('cong_xem'), ve: trangBangCong },
   { id: 'luot', ten: 'Lượt quẹt & ảnh', nhom: 'Nhân sự', hien: () => co('cong_xem'), ve: trangLuot },
   { id: 'com-tong', ten: 'Cơm — tổng cho bếp', nhom: 'Nhân sự', hien: () => co('com_xem'), ve: trangComTong },
@@ -352,6 +353,82 @@ function suaNV(nv, xong) {
     q('#cap') && (q('#cap').onclick = thu_(() => guiTK({ cap_lai: true })));
     q('#go') && (q('#go').onclick = thu_(() => guiTK({ go_may: true })));
   });
+}
+// ----- tài khoản & phân quyền -----
+const VAI_MO = {
+  giam_doc: ['Toàn quyền', 'Mọi việc · giao vai trò Nhân sự/Kế toán · duyệt & phát hành phiếu lương · xem nhật ký thao tác'],
+  nhan_su: ['Phòng HCNS', 'Hồ sơ NV · cấp tài khoản · chấm công & sửa công · nhập máy MITA · duyệt phép · cơm · máy tính bảng · cài đặt. Không xem lương'],
+  ke_toan: ['Phòng Kế toán', 'Xem công & cơm · nhập bảng lương · gửi GĐ duyệt · in phiếu lương · trả lời thắc mắc lương. Không sửa công'],
+  quan_ly: ['Tổ trưởng / Quản đốc', 'Chỉ bộ phận được giao: điểm danh · báo cơm · đặt cơm thay NV · tăng ca · duyệt phép · quân số · xem bảng công. Không xem lương, CCCD'],
+  nhan_vien: ['Công nhân, nhân viên', 'Chỉ dữ liệu của mình: đặt cơm · xem công · xem phiếu lương · xin phép · chấm công điện thoại (nếu bật)'],
+};
+const VAI_QT = ['giam_doc', 'nhan_su', 'ke_toan'];
+async function trangTaiKhoan(el) {
+  el.innerHTML = `<h1>Tài khoản & phân quyền</h1>
+   <details class="the khong-in"><summary style="cursor:pointer;font-weight:600">Mỗi vai trò được làm gì?</summary><div class="cuon" style="margin-top:10px"><table>${Object.entries(VAI_MO).map(([k, [ai, lam]]) => `<tr><td style="white-space:nowrap"><b>${VAI[k]}</b><div class="mo">${ai}</div></td><td>${lam}</td></tr>`).join('')}</table></div>
+   <p class="mo" style="margin-bottom:0">Giám đốc mới giao được vai trò Giám đốc, Nhân sự, Kế toán. Nhân sự giao được Quản lý bộ phận. Mọi thay đổi được ghi nhật ký.</p></details>
+   <div class="hang khong-in" style="margin-bottom:12px"><input id="tim" placeholder="Tìm mã, tên…"><select id="loc"><option value="qt">Tài khoản quản lý & quản trị</option><option value="">Tất cả nhân viên</option><option value="chua">Chưa kích hoạt</option></select>${await oBoPhan('bp')}<span class="gian"></span>
+   <button class="nut chinh" id="cap">+ Cấp tài khoản / giao quyền</button><button class="nut" id="in-kh">In phiếu kích hoạt</button></div><div id="kq"></div>`;
+  let ds = [];
+  const loc = () => { const t = $('#tim').value.toLowerCase(), k = $('#loc').value; return ds.filter(x => (!t || (x.ma + ' ' + x.ho_ten).toLowerCase().includes(t)) && (k !== 'qt' || x.vai_tro !== 'nhan_vien') && (k !== 'chua' || !x.da_kich_hoat)); };
+  const ve = () => {
+    const l = loc(); l.sort((a, b) => Object.keys(VAI).indexOf(a.vai_tro) - Object.keys(VAI).indexOf(b.vai_tro) || a.ma.localeCompare(b.ma));
+    $('#kq').innerHTML = `<div class="mo" style="margin-bottom:6px">${l.length} người</div><div class="cuon"><table><tr><th>Mã</th><th>Họ tên</th><th>Bộ phận</th><th>Vai trò</th><th>Phạm vi quản lý</th><th>Tài khoản</th><th></th></tr>
+     ${l.map(x => `<tr><td>${esc(x.ma)}</td><td>${esc(x.ho_ten)}</td><td>${esc(x.bo_phan || '')}</td><td><span class="nhan ${x.vai_tro === 'nhan_vien' ? '' : VAI_QT.includes(x.vai_tro) ? 'do' : 'lam'}">${esc(VAI[x.vai_tro])}</span></td>
+       <td>${x.vai_tro === 'quan_ly' ? (JSON.parse(x.pham_vi || '[]').map(esc).join(', ') || '<span class="nhan vang">Chưa giao bộ phận</span>') : x.vai_tro === 'nhan_vien' ? '' : '<span class="mo">Toàn công ty</span>'}</td>
+       <td>${x.da_kich_hoat ? '<span class="nhan xanh">Đang dùng</span>' : x.ma_kich_hoat ? `Mã kích hoạt: <b>${esc(x.ma_kich_hoat)}</b>` : '<span class="nhan">Chưa cấp</span>'}</td>
+       <td><button class="nut nho" data-pq="${x.id}">Phân quyền</button></td></tr>`).join('') || '<tr><td colspan="7" class="mo">Không có ai</td></tr>'}</table></div>`;
+    $('#kq').querySelectorAll('[data-pq]').forEach(b => b.onclick = () => phanQuyen(ds.find(x => x.id === +b.dataset.pq), tai));
+  };
+  const tai = async () => { ds = await api(`nhan-vien?bo_phan=${encodeURIComponent($('#bp').value)}`); ve(); };
+  $('#tim').oninput = $('#loc').onchange = ve; $('#bp').onchange = thu_(tai);
+  $('#cap').onclick = thu_(async () => {
+    const tat = await api('nhan-vien');
+    hop(`<h2>Cấp tài khoản / giao quyền</h2><p class="mo" style="margin-top:0">Chọn người trong danh sách nhân viên. Người chưa có (ví dụ kế toán thuê ngoài) thì thêm ở <a href="#nhan-vien" data-dong>Hồ sơ nhân viên → + Thêm</a> trước.</p>
+      <input id="chon" list="ds-nv" placeholder="Gõ mã hoặc tên…" style="width:100%"><datalist id="ds-nv">${tat.map(x => `<option value="${esc(x.ma)} – ${esc(x.ho_ten)}">${esc(x.bo_phan || '')}</option>`).join('')}</datalist>
+      <div class="hang" style="margin-top:12px"><button class="nut chinh" id="tiep">Tiếp</button><button class="nut" data-dong>Hủy</button></div>`, d => {
+      d.querySelector('#chon').focus();
+      d.querySelector('#tiep').onclick = () => { const ma = d.querySelector('#chon').value.split(' – ')[0].trim(), nv = tat.find(x => x.ma === ma); if (!nv) return bao('Chọn một người trong danh sách', true); d.remove(); phanQuyen(nv, tai); };
+    });
+  });
+  $('#in-kh').onclick = () => {
+    const l = loc().filter(x => !x.da_kich_hoat && x.ma_kich_hoat); if (!l.length) return bao('Không có ai đang chờ kích hoạt trong danh sách đang lọc', true);
+    inPhieuKichHoat(l);
+  };
+  await tai();
+}
+function phanQuyen(nv, xong) {
+  const laGD = TOI.vai_tro === 'giam_doc', pv = JSON.parse(nv.pham_vi || '[]');
+  const duocGiao = k => laGD || (!VAI_QT.includes(k) && !VAI_QT.includes(nv.vai_tro));
+  hop(`<h2>${esc(nv.ma)} – ${esc(nv.ho_ten)}</h2><div class="mo" style="margin:-6px 0 12px">${esc(nv.bo_phan || '')} · ${nv.da_kich_hoat ? 'Tài khoản đang dùng' : nv.ma_kich_hoat ? 'Chờ kích hoạt, mã ' + esc(nv.ma_kich_hoat) : 'Chưa cấp tài khoản'}</div>
+   <form id="pq"><div style="display:grid;gap:8px">${Object.entries(VAI_MO).map(([k, [ai, lam]]) => `<label class="the" style="margin:0;padding:10px 12px;display:flex;gap:10px;cursor:pointer;${duocGiao(k) ? '' : 'opacity:.45'}"><input type="radio" name="vai_tro" value="${k}" ${nv.vai_tro === k ? 'checked' : ''} ${duocGiao(k) ? '' : 'disabled'}><span><b>${VAI[k]}</b> <span class="mo">· ${ai}</span><div class="mo">${lam}</div></span></label>`).join('')}</div>
+   <div id="khung-pv" class="the" style="margin-top:10px"><b>Bộ phận được quản lý</b><div class="mo">Quản lý chỉ thấy và thao tác trên nhân viên của các bộ phận được tích.</div><div id="ds-bp" class="luoi" style="grid-template-columns:repeat(auto-fill,minmax(170px,1fr));margin-top:8px">Đang tải…</div></div>
+   <div style="margin-top:10px;display:grid;gap:6px"><label><input type="checkbox" name="cho_cham_dt" ${nv.cho_cham_dt ? 'checked' : ''}> Được chấm công bằng điện thoại</label><label><input type="checkbox" name="cham_ngoai" ${nv.cham_ngoai ? 'checked' : ''}> Được chấm ngoài công ty (GPS, chờ duyệt)</label></div></form>
+   <div class="hang" style="margin-top:14px"><button class="nut chinh" id="luu">Lưu phân quyền</button><button class="nut" id="cap">${nv.ma_kich_hoat || nv.da_kich_hoat ? 'Cấp lại mã kích hoạt' : 'Cấp mã kích hoạt'}</button>${nv.may_dt ? '<button class="nut" id="go">Gỡ điện thoại đã gắn</button>' : ''}<span class="gian"></span><button class="nut" data-dong>Đóng</button></div>`, async d => {
+    const q = s => d.querySelector(s), f = q('#pq');
+    const hienPV = () => q('#khung-pv').classList.toggle('an', f.vai_tro.value !== 'quan_ly');
+    f.querySelectorAll('[name=vai_tro]').forEach(r => r.onchange = hienPV); hienPV();
+    const bp = await api('bo-phan'); q('#ds-bp').innerHTML = bp.map(b => `<label><input type="checkbox" name="pv" value="${esc(b.bo_phan)}" ${pv.includes(b.bo_phan) ? 'checked' : ''}> ${esc(b.bo_phan)} <span class="mo">(${b.so})</span></label>`).join('');
+    const gui = async them => {
+      const vai = f.vai_tro.value, chon = [...f.querySelectorAll('[name=pv]:checked')].map(x => x.value);
+      if (vai === 'quan_ly' && !chon.length) throw new Error('Tích ít nhất một bộ phận cho Quản lý');
+      if (vai !== nv.vai_tro && (vai === 'nhan_vien') !== (nv.vai_tro === 'nhan_vien') && nv.da_kich_hoat && !confirm(`Đổi giữa nhân viên và quản trị thì ${nv.ho_ten} phải kích hoạt lại (PIN ↔ mật khẩu). Tiếp tục?`)) return;
+      const r = await api('nhan-vien/tai-khoan', { id: nv.id, vai_tro: vai, pham_vi: vai === 'quan_ly' ? chon : [], cho_cham_dt: f.cho_cham_dt.checked, cham_ngoai: f.cham_ngoai.checked, ...them });
+      d.remove(); bao('Đã lưu'); await xong();
+      if (r.ma_kich_hoat) { const moi = { ...nv, vai_tro: vai, ma_kich_hoat: r.ma_kich_hoat };
+        hop(`<h2>Mã kích hoạt cho ${esc(nv.ho_ten)}</h2><p>Mã NV: <b>${esc(nv.ma)}</b> · Mã kích hoạt: <span class="so-lon">${r.ma_kich_hoat}</span></p><p class="mo">Người này vào ${esc(location.origin)} → tab <b>Lần đầu sử dụng</b> → nhập mã NV + mã kích hoạt → tự đặt ${vai === 'nhan_vien' ? 'PIN 6 số' : 'mật khẩu (≥ 8 ký tự)'}.</p>
+          <div class="hang"><button class="nut chinh" id="in1">In phiếu</button><button class="nut" data-dong>Đóng</button></div>`, h => h.querySelector('#in1').onclick = () => inPhieuKichHoat([moi])); }
+    };
+    q('#luu').onclick = thu_(() => gui({}));
+    q('#cap').onclick = thu_(() => (!nv.da_kich_hoat || confirm('Mật khẩu hiện tại của người này sẽ mất hiệu lực. Tiếp tục?')) && gui({ cap_lai: true }));
+    q('#go') && (q('#go').onclick = thu_(() => gui({ go_may: true })));
+  });
+}
+function inPhieuKichHoat(ds) {
+  const w = open('', '_blank'), url = location.origin;
+  const q = qrcode(0, 'M'); q.addData(url); q.make(); const anh = q.createDataURL(3, 0);
+  w.document.write(`<!doctype html><meta charset="utf-8"><title>Phiếu kích hoạt tài khoản</title><style>body{font-family:system-ui;margin:8mm}.l{display:grid;grid-template-columns:1fr 1fr;gap:4mm}.t{border:1px dashed #555;padding:4mm;display:flex;gap:4mm;break-inside:avoid;font-size:12px}.t b.m{font-size:20px;letter-spacing:2px}img{width:26mm;height:26mm}</style><div class="l">${ds.map(x => `<div class="t"><img src="${anh}"><div><div>${esc(CTY)}</div><div style="font-size:14px;font-weight:700">${esc(x.ho_ten)}</div><div>Mã NV: <b>${esc(x.ma)}</b> · ${esc(VAI[x.vai_tro])}</div><div>Mã kích hoạt: <b class="m">${esc(x.ma_kich_hoat)}</b></div><div>Quét mã QR → tab <b>Lần đầu sử dụng</b> → nhập Mã NV + mã kích hoạt → tự đặt ${x.vai_tro === 'nhan_vien' ? 'PIN 6 số' : 'mật khẩu'}.</div><div style="color:#666">${esc(url)}</div></div></div>`).join('')}</div><script>onload=()=>print()<\/script>`);
+  w.document.close();
 }
 // đọc danh sách nhân sự từ Excel: dò dòng tiêu đề, ghép tiêu đề 2 tầng
 const KHOP_NV = [['ma', /^(mã số|mã nv|msnv|mnv|mã)$/], ['ho_ten', /^(họ và tên|họ tên|tên nhân viên)/], ['bo_phan', /^bộ phận/], ['ngay_vao', /ngày vào/], ['ngay_sinh', /(ngày tháng năm sinh|ngày sinh)/],
