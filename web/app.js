@@ -99,7 +99,7 @@ const TRANG = [
 function veMenu() {
   let html = `<div class="logo">Bằng Lăng Đá</div><div class="cty">Nhân sự · Chấm công</div>`, nhom = '';
   for (const t of TRANG.filter(t => t.hien())) { if (t.nhom !== nhom) { nhom = t.nhom; html += `<div class="nhom">${nhom}</div>`; } html += `<a href="#${t.id}" data-id="${t.id}">${t.ten}</a>`; }
-  html += `<div class="toi"><b>${esc(TOI.ho_ten)}</b><br>${esc(TOI.ma)} · ${esc(VAI[TOI.vai_tro])}<br><a href="#" id="doi-mk" style="color:#cfe3d7">Đổi mã PIN</a> · <a href="#" id="dx" style="color:#cfe3d7">Đăng xuất</a></div>`;
+  html += `<div class="toi"><b>${esc(TOI.ho_ten)}</b><br>${esc(TOI.ma)} · ${esc(VAI[TOI.vai_tro])}<br><a href="#" id="doi-mk" style="color:#cfe3d7">${TOI.vai_tro === 'nhan_vien' ? 'Đổi mã PIN' : 'Đổi mật khẩu'}</a> · <a href="#" id="dx" style="color:#cfe3d7">Đăng xuất</a></div>`;
   $('#menu').innerHTML = html;
   $('#dx').onclick = thu_(async e => { e.preventDefault(); await api('dang-xuat', {}); location.hash = ''; batDau(); });
   $('#doi-mk').onclick = e => { e.preventDefault(); doiMK(); };
@@ -116,8 +116,9 @@ function diToi() {
 }
 window.addEventListener('hashchange', () => TOI && diToi());
 function doiMK() {
-  hop(`<h2>Đổi mã PIN / mật khẩu</h2><form class="hang" style="flex-direction:column;align-items:stretch"><label class="o">Hiện tại<input name="cu" type="password" required></label><label class="o">Mới<input name="moi" type="password" required></label><div class="hang"><button class="nut chinh">Lưu</button><button type="button" class="nut" data-dong>Đóng</button></div></form>`,
-    d => d.querySelector('form').onsubmit = thu_(async e => { e.preventDefault(); await api('doi-mat-khau', Object.fromEntries(new FormData(e.target))); d.remove(); bao('Đã đổi'); }));
+  const pin = TOI.vai_tro === 'nhan_vien', ten = pin ? 'mã PIN' : 'mật khẩu';
+  hop(`<h2>Đổi ${ten}</h2><p class="mo" style="margin-top:0">${pin ? 'PIN gồm 6 chữ số.' : 'Mật khẩu từ 8 ký tự trở lên.'}</p><form class="hang" style="flex-direction:column;align-items:stretch"><label class="o">${pin ? 'PIN' : 'Mật khẩu'} hiện tại<input name="cu" type="password" required></label><label class="o">${pin ? 'PIN' : 'Mật khẩu'} mới<input name="moi" type="password" required ${pin ? 'inputmode="numeric" maxlength="6"' : 'minlength="8"'}></label><label class="o">Nhập lại ${ten} mới<input name="lai" type="password" required></label><div class="hang"><button class="nut chinh">Lưu</button><button type="button" class="nut" data-dong>Đóng</button></div></form>`,
+    d => d.querySelector('form').onsubmit = thu_(async e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); if (f.moi !== f.lai) throw new Error(`Hai lần nhập ${ten} mới không khớp`); await api('doi-mat-khau', { cu: f.cu, moi: f.moi }); d.remove(); bao(`Đã đổi ${ten}`); }));
 }
 const oThang = (id, gt = thangNay()) => `<input type="month" id="${id}" value="${gt}">`;
 const oNgay = (id, gt = homNay()) => `<input type="date" id="${id}" value="${gt}">`;
