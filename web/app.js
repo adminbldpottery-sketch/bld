@@ -841,16 +841,17 @@ async function trangKiosk(el) {
   el.innerHTML = `<h1>Kết nối máy chấm công</h1>
    <p class="mo" style="margin-top:0">Đưa lượt chấm vào app bằng một trong 3 cách. Lượt trùng tự bỏ qua, nên dùng song song nhiều cách cũng không sao.</p>
    <div class="luoi" style="margin-bottom:14px">
-    <a class="o-so" style="text-decoration:none;color:inherit" href="#" data-cuon="mita-tu-dong"><b>① Tự động từ máy vân tay</b><div class="mo">Chạy ngầm trên máy tính nhân sự, 5 phút/lần. Nên dùng.</div></a>
+    <a class="o-so" style="text-decoration:none;color:inherit" href="#" data-cuon="mita-tu-dong"><b>① Tự động từ MitaPro</b><div class="mo">Chạy ngầm trên máy tính cài MitaPro, 5 phút/lần. Nên dùng.</div></a>
     <a class="o-so" style="text-decoration:none;color:inherit" href="#" data-cuon="nhap-excel"><b>② Nhập file Excel</b><div class="mo">Xuất từ phần mềm MITA rồi tải lên. Dùng khi chưa cài cách ①.</div></a>
     <a class="o-so" style="text-decoration:none;color:inherit" href="#" data-cuon="may-bang"><b>③ Máy tính bảng ở cổng</b><div class="mo">Chấm bằng mã QR và ảnh khuôn mặt.</div></a>
    </div>
-   <div class="the" id="mita-tu-dong"><h2 style="margin-top:0">① Máy vân tay MITA → app (tự động)</h2>
-    <p style="margin-top:0">Chương trình nhỏ chạy ngầm trên <b>máy tính phòng nhân sự</b>, cứ 5 phút kéo lượt chấm từ máy vân tay (qua mạng LAN) rồi đẩy lên app.</p>
-    <ol style="line-height:1.7;padding-left:20px"><li>Trên máy tính phòng nhân sự: <a href="/tai/dong-bo-mita.zip" download="dong-bo-mita.zip"><b>Tải chương trình đồng bộ</b></a> (8,5 MB) → giải nén ra ổ C hoặc D.
+   <div class="the" id="mita-tu-dong"><h2 style="margin-top:0">① MitaPro → app (tự động)</h2>
+    <p style="margin-top:0">Chương trình nhỏ chạy ngầm trên <b>máy tính đang cài phần mềm MitaPro</b>. Cứ 5 phút nó <b>đọc dữ liệu chấm công của MitaPro</b> (SQL Server <code>.\\SQLEXPRESS</code> · <code>MITACOSQL</code>) rồi gửi lên app theo <b>mã nhân viên</b> (mã chấm công 32 → mã NV 00928). Chỉ đọc, không sửa gì trong MitaPro.</p>
+    <ol style="line-height:1.7;padding-left:20px"><li>Trên máy tính cài MitaPro: <a href="/tai/dong-bo-mita.zip" download="dong-bo-mita.zip"><b>Tải chương trình đồng bộ</b></a> (≈9 MB) → giải nén ra ổ C hoặc D.
        <div class="nhan vang" style="display:block;border-radius:8px;padding:8px 10px;margin:6px 0;font-weight:400;line-height:1.5">⚠️ Chrome/Edge có thể báo <b>"không thường được tải xuống"</b> hoặc <b>"không an toàn"</b> vì chương trình tự viết, chưa mua chữ ký số. Bấm biểu tượng <b>tải xuống ⬇</b> góc trên phải → <b>⋯</b> → <b>Giữ lại</b> (Keep). Nếu phần mềm diệt virus xoá file: thêm thư mục chương trình vào <b>danh sách loại trừ</b>.</div></li>
-     <li>Bấm <b>+ Thêm</b> bên dưới để lấy <b>mã ghép</b>. Xem <b>địa chỉ IP của máy vân tay</b>: trên máy bấm Menu → Kết nối/Comm → Mạng/Ethernet (vd 192.168.1.201).</li>
-     <li>Bấm đúp <b>CAI-DAT.bat</b> → nhập mã ghép và IP máy vân tay. Xong — chương trình tự chạy mỗi khi bật máy tính.</li></ol>
+     <li>Bấm <b>+ Thêm</b> bên dưới để lấy <b>mã ghép</b>.</li>
+     <li>Bấm đúp <b>CAI-DAT.bat</b> → chọn <b>1 (MitaPro)</b> → Enter các bước mặc định → nhập mã ghép. Xong — chương trình tự chạy mỗi khi bật máy tính.</li></ol>
+    <p class="mo">MitaPro vẫn tải dữ liệu từ máy vân tay như bình thường (ADMS). Nhân viên nào trong MitaPro chưa điền <b>Mã</b> sẽ hiện "mã không có trong hồ sơ" dạng <b>CC + mã chấm công</b>.</p>
     <form class="hang" id="f-mita"><input name="ten" placeholder="Tên, vd: Máy vân tay cổng" required><input type="hidden" name="loai" value="mita"><button class="nut chinh">+ Thêm</button></form>
     ${mita.length ? `<div class="cuon" style="margin-top:10px"><table><tr><th>Máy</th><th>Tình trạng</th><th>Lần gửi gần nhất</th><th>Mã ghép</th><th></th></tr>${mita.map(k => `<tr><td>${esc(k.ten)}</td><td>${tinhTrang(k)}</td><td class="mo">${esc(k.tinh_trang || '')}</td><td><b>${esc(k.ma_ghep || '')}</b></td><td>${nut(k)}</td></tr>`).join('')}</table></div>` : ''}
     <p class="mo" style="margin-bottom:0">Máy tính phòng nhân sự tắt thì dữ liệu vẫn nằm trong máy vân tay — bật lại là tự gửi bù. </p></div>

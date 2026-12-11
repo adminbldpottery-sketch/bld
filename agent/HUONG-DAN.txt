@@ -1,19 +1,29 @@
-DONG BO MAY VAN TAY MITA -> APP CHAM CONG BANG LANG DA
-=======================================================
+DONG BO CHAM CONG MITA -> APP CHAM CONG BANG LANG DA
+====================================================
 
-Can: may tinh phong nhan su (Windows) cam mang CHUNG voi may van tay, co Internet.
+Cai tren MAY TINH DANG CAI PHAN MEM MitaPro (may phong nhan su), co Internet.
+Chuong trinh DOC du lieu cua MitaPro (SQL Server, vd .\SQLEXPRESS / MITACOSQL)
+va gui MA NHAN VIEN that len app (vd ma cham cong 32 -> ma NV 00928).
+Chi doc - khong sua, khong xoa gi trong MitaPro hay may van tay.
 
 1. Giai nen thu muc nay ra o C hoac D (vd D:\dong-bo-mita). Khong de trong Downloads.
-2. Trong app: Nhan su -> Ket noi may cham cong -> May van tay MITA -> + Them -> ghi lai MA GHEP 6 so.
-3. Tren may van tay: Menu -> Ket noi / Comm -> Mang / Ethernet -> ghi lai DIA CHI IP (vd 192.168.1.201).
-4. Bam dup CAI-DAT.bat -> Enter (giu dia chi app) -> nhap IP may van tay -> Comm Key (khong co thi Enter) -> ma ghep.
-5. Xong. Chuong trinh tu chay ngam moi khi bat may tinh, cu 5 phut gui 1 lan.
+2. Trong app: Nhan su -> Ket noi may cham cong -> + Them -> ghi lai MA GHEP 6 so.
+3. Bam dup CAI-DAT.bat:
+   - Dia chi app: Enter
+   - Lay du lieu tu dau: chon 1 (MitaPro)
+   - May chu SQL / Ten du lieu: Enter (mac dinh .\SQLEXPRESS va MITACOSQL - xem goc duoi MitaPro)
+   - Tai khoan SQL: Enter (dung tai khoan Windows). Neu bao loi dang nhap: chay lai, nhap "sa" + mat khau SQL.
+   - Nhap ma ghep.
+4. Xong. Chuong trinh tu chay ngam moi khi bat may tinh, cu 5 phut gui 1 lan.
+   MitaPro van phai tai du lieu tu may van tay nhu binh thuong (ADMS / tai tu dong).
 
 Kiem tra:  app -> Nhan su -> Ket noi may cham cong: "Dang chay · x phut truoc".
 Gui ngay:  bam dup DONG-BO-NGAY.bat
 Nhat ky:   nhat-ky.txt
 Go bo:     GO-CAI-DAT.bat
-Doi IP / ghep lai: chay lai CAI-DAT.bat
+Doi cau hinh / ghep lai: chay lai CAI-DAT.bat
+Khong doc duoc CSDL: mo cmd tai thu muc nay, chay "dong-bo-mita.exe xem-sql",
+   gui file cau-truc-sql.txt cho ky thuat (file chi co ten bang/cot, khong co du lieu).
 
-Ghi chu: chuong trinh CHI DOC du lieu, khong xoa gi tren may van tay.
-Ma nhan vien tren may van tay phai trung ma tren app (769 va 00769 duoc coi la mot).
+Nhan vien nao trong MitaPro chua co "Ma" (ma nhan vien) se bi bao "ma khong co trong ho so"
+(dang CC<ma cham cong>) - bo sung ma trong MitaPro la xong.

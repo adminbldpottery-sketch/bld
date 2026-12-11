@@ -1,12 +1,15 @@
 # -*- coding: utf-8 -*-
-"""Đồng bộ máy chấm công vân tay MITA (lõi ZKTeco, cổng 4370) lên app chấm công Bằng Lăng Đá.
+"""Đồng bộ chấm công MITA lên app chấm công Bằng Lăng Đá. Chạy trên máy tính phòng nhân sự.
 
-Chạy trên một máy tính trong mạng LAN công ty (máy phòng nhân sự). Cứ vài phút:
-kéo lượt chấm từ máy vân tay → gửi lên app. Không xoá dữ liệu trên máy vân tay.
+Hai nguồn (chọn khi ghép, lưu ở cau-hinh.ini [nguon] loai):
+  sql  (mặc định) — ĐỌC cơ sở dữ liệu của phần mềm MitaPro (SQL Server, vd .\\SQLEXPRESS / MITACOSQL).
+        Gửi MÃ NHÂN VIÊN thật (UserFullCode), không phải mã chấm công. Chỉ đọc, không ghi gì vào MitaPro.
+  may  — kéo thẳng từ máy vân tay (ZKTeco, cổng 4370). Chỉ dùng khi mã chấm công = mã nhân viên.
 
 Lệnh:
-  dong-bo-mita ghep       hỏi mã ghép + IP máy vân tay, lưu cấu hình
-  dong-bo-mita kiem-tra   thử kết nối máy vân tay, in thông tin máy & số lượt
+  dong-bo-mita ghep       hỏi nguồn + mã ghép, lưu cấu hình
+  dong-bo-mita kiem-tra   thử đọc nguồn, in vài lượt gần nhất
+  dong-bo-mita xem-sql    ghi cấu trúc CSDL MitaPro (tên bảng, cột, số dòng) ra cau-truc-sql.txt để gửi kỹ thuật
   dong-bo-mita mot-lan    đồng bộ một lần rồi thoát
   dong-bo-mita chay       chạy mãi (cách nhau N phút) — dùng cho chạy ngầm
 """
@@ -40,7 +43,7 @@ def ghi(*a):
 def doc_ch():
     c = configparser.ConfigParser()
     c.read(CAU_HINH, encoding='utf-8')
-    for muc in ('app', 'may', 'chay'):
+    for muc in ('app', 'nguon', 'sql', 'may', 'chay'):
         if not c.has_section(muc):
             c.add_section(muc)
     return c
@@ -98,25 +101,136 @@ def keo_luot(c):
             pass
 
 
+# ---------------- nguồn SQL Server của MitaPro ----------------
+# tên cột hay gặp (Wise Eye / MitaPro): CheckInOut(UserEnrollNumber, TimeStr, TimeDate…), UserInfo(UserEnrollNumber, UserFullCode, UserFullName…)
+COT_MA_CC = ['userenrollnumber', 'enrollnumber', 'machamcong', 'userid', 'user_id', 'badgenumber', 'pin']
+COT_GIO = ['timestr', 'checktime', 'timecheck', 'datetime', 'giocham', 'thoigian', 'time']
+COT_MA_NV = ['userfullcode', 'usercode', 'manhanvien', 'manv', 'employeecode', 'empcode', 'ssn']
+
+
+def mo_sql(c):
+    import pyodbc
+    may_chu = c.get('sql', 'may_chu', fallback='.\\SQLEXPRESS')
+    csdl = c.get('sql', 'csdl', fallback='MITACOSQL')
+    tk, mk = c.get('sql', 'tai_khoan', fallback='').strip(), c.get('sql', 'mat_khau', fallback='')
+    drv = next((d for d in ('ODBC Driver 18 for SQL Server', 'ODBC Driver 17 for SQL Server', 'SQL Server Native Client 11.0', 'SQL Server') if d in pyodbc.drivers()), 'SQL Server')
+    chuoi = f'DRIVER={{{drv}}};SERVER={may_chu};DATABASE={csdl};' + (f'UID={tk};PWD={mk};' if tk else 'Trusted_Connection=yes;')
+    if 'ODBC Driver 18' in drv:
+        chuoi += 'TrustServerCertificate=yes;'
+    return pyodbc.connect(chuoi, timeout=15, readonly=True)
+
+
+def cot_bang(cn):
+    cur = cn.cursor()
+    cur.execute("select TABLE_NAME, COLUMN_NAME, DATA_TYPE from INFORMATION_SCHEMA.COLUMNS order by TABLE_NAME, ORDINAL_POSITION")
+    bang = {}
+    for t, col, kieu in cur.fetchall():
+        bang.setdefault(t, []).append((col, kieu))
+    return bang
+
+
+def tim_cot(ds_cot, ung_vien, kieu=None):
+    ten = {col.lower(): col for col, k in ds_cot if not kieu or k in kieu}
+    return next((ten[u] for u in ung_vien if u in ten), None)
+
+
+def do_cau_truc(c, cn):
+    """Tự dò (hoặc lấy trong cau-hinh.ini) bảng lượt chấm + bảng nhân viên."""
+    bang = cot_bang(cn)
+    cau = {k: c.get('sql', k, fallback='').strip() for k in ('bang_cham', 'cot_ma_cc', 'cot_gio', 'bang_nv', 'cot_ma_cc_nv', 'cot_ma_nv')}
+    if not cau['bang_cham']:
+        ung = []
+        for t, cols in bang.items():
+            mc, g = tim_cot(cols, COT_MA_CC), tim_cot(cols, COT_GIO, ('datetime', 'datetime2', 'smalldatetime'))
+            if mc and g:
+                ung.append((0 if t.lower() in ('checkinout', 'checkinouts') else 1, t, mc, g))
+        if not ung:
+            raise RuntimeError('Không tự tìm được bảng lượt chấm trong CSDL — chạy "dong-bo-mita xem-sql" rồi gửi file cau-truc-sql.txt cho kỹ thuật')
+        _, cau['bang_cham'], cau['cot_ma_cc'], cau['cot_gio'] = sorted(ung)[0]
+    if not cau['bang_nv']:
+        for t, cols in sorted(bang.items(), key=lambda x: (x[0].lower() not in ('userinfo', 'userinfos'), x[0])):
+            mc, mn = tim_cot(cols, COT_MA_CC), tim_cot(cols, COT_MA_NV)
+            if mc and mn and t != cau['bang_cham']:
+                cau['bang_nv'], cau['cot_ma_cc_nv'], cau['cot_ma_nv'] = t, mc, mn
+                break
+    return cau
+
+
+def keo_sql(c, tu_luc):
+    """Lượt chấm từ MitaPro từ mốc tu_luc: [{ma: mã NV, luc}], mô tả nguồn."""
+    cn = mo_sql(c)
+    try:
+        k = do_cau_truc(c, cn)
+        q = lambda x: '[' + x.replace(']', ']]') + ']'
+        if k['bang_nv']:
+            sql = (f"select nv.{q(k['cot_ma_nv'])}, c.{q(k['cot_ma_cc'])}, c.{q(k['cot_gio'])} from {q(k['bang_cham'])} c "
+                   f"left join {q(k['bang_nv'])} nv on nv.{q(k['cot_ma_cc_nv'])} = c.{q(k['cot_ma_cc'])} where c.{q(k['cot_gio'])} >= ?")
+        else:
+            sql = f"select null, c.{q(k['cot_ma_cc'])}, c.{q(k['cot_gio'])} from {q(k['bang_cham'])} c where c.{q(k['cot_gio'])} >= ?"
+        cur = cn.cursor()
+        cur.execute(sql, (tu_luc,))
+        ds = []
+        for ma_nv, ma_cc, gio in cur.fetchall():
+            if not gio:
+                continue
+            ma = str(ma_nv).strip() if ma_nv not in (None, '') else ''
+            # không có mã NV thì gửi "CC<mã chấm công>" để app báo "mã không có" — KHÔNG đoán theo số (32 ≠ 00032)
+            ds.append({'ma': ma or f'CC{str(ma_cc).strip()}', 'luc': gio.strftime('%Y-%m-%d %H:%M:%S')})
+        mo_ta = f"MitaPro SQL {c.get('sql', 'csdl', fallback='MITACOSQL')}.{k['bang_cham']}" + (f" ↔ {k['bang_nv']}.{k['cot_ma_nv']}" if k['bang_nv'] else ' (CHƯA ghép được mã NV)')
+        return ds, mo_ta
+    finally:
+        cn.close()
+
+
+def xem_sql(c):
+    cn = mo_sql(c)
+    try:
+        bang, cur, dong = cot_bang(cn), cn.cursor(), []
+        for t, cols in bang.items():
+            try:
+                cur.execute(f'select count(*) from [{t}]'); n = cur.fetchone()[0]
+            except Exception:
+                n = '?'
+            dong.append(f'{t} ({n} dòng): ' + ', '.join(f'{a}:{b}' for a, b in cols))
+        try:
+            k = do_cau_truc(c, cn); dong.insert(0, f'TỰ DÒ: {k}\n')
+        except Exception as e:
+            dong.insert(0, f'TỰ DÒ: {e}\n')
+        f = os.path.join(THU_MUC, 'cau-truc-sql.txt')
+        with open(f, 'w', encoding='utf-8') as o:
+            o.write('\n'.join(dong))
+        print(f'Đã ghi {f} — {len(bang)} bảng. File chỉ có TÊN bảng/cột và số dòng, không có dữ liệu nhân viên.')
+    finally:
+        cn.close()
+
+
+def lay_luot(c, moc):
+    if c.get('nguon', 'loai', fallback='sql') == 'sql':
+        return keo_sql(c, datetime.strptime(moc, '%Y-%m-%d %H:%M:%S'))
+    ds, mo_ta = keo_luot(c)
+    return [x for x in ds if x['luc'] >= moc], mo_ta
+
+
 def dong_bo(c):
     token = c.get('app', 'token', fallback='')
     if not token:
         raise RuntimeError('Chưa ghép với app — chạy CAI-DAT.bat')
-    try:
-        ds, mo_ta = keo_luot(c)
-    except Exception as e:
-        loi = f'Không kết nối được máy vân tay {c.get("may", "ip", fallback="")}: {e}'
-        try:
-            goi_app(c, 'mita/day', {'ds': [], 'loi': loi}, token)
-        except Exception:
-            pass
-        raise RuntimeError(loi)
     da_gui = c.get('chay', 'da_gui_den', fallback='')
     if da_gui:   # gửi lại 1 ngày chồng lấn cho chắc; app tự bỏ trùng
         moc = (datetime.strptime(da_gui, '%Y-%m-%d %H:%M:%S') - timedelta(days=1)).strftime('%Y-%m-%d %H:%M:%S')
     else:        # lần đầu: gửi các ngày gần đây
         moc = (datetime.now() - timedelta(days=c.getint('chay', 'so_ngay_lan_dau', fallback=40))).strftime('%Y-%m-%d %H:%M:%S')
-    moi = sorted((x for x in ds if x['luc'] >= moc), key=lambda x: x['luc'])
+    try:
+        ds, mo_ta = lay_luot(c, moc)
+    except Exception as e:
+        nguon = 'CSDL MitaPro ' + c.get('sql', 'may_chu', fallback='') if c.get('nguon', 'loai', fallback='sql') == 'sql' else 'máy vân tay ' + c.get('may', 'ip', fallback='')
+        loi = f'Không đọc được {nguon}: {e}'
+        try:
+            goi_app(c, 'mita/day', {'ds': [], 'loi': loi}, token)
+        except Exception:
+            pass
+        raise RuntimeError(loi)
+    moi = sorted(ds, key=lambda x: x['luc'])
     tong_moi, khong_co = 0, set()
     if not moi:
         goi_app(c, 'mita/day', {'ds': [], 'may': mo_ta}, token)
@@ -127,7 +241,7 @@ def dong_bo(c):
     if moi:
         c.set('chay', 'da_gui_den', moi[-1]['luc'])
         luu_ch(c)
-    ghi(f'Máy có {len(ds)} lượt · gửi {len(moi)} · mới trên app {tong_moi}' + (f' · mã không có trong hồ sơ: {", ".join(sorted(khong_co)[:15])}' if khong_co else ''))
+    ghi(f'{mo_ta}: gửi {len(moi)} · mới trên app {tong_moi}' + (f' · mã không có trong hồ sơ: {", ".join(sorted(khong_co)[:15])}' if khong_co else ''))
 
 
 def lenh_ghep():
@@ -139,20 +253,46 @@ def lenh_ghep():
         c.set('app', 'dia_chi', dia_chi)
     elif not c.has_option('app', 'dia_chi'):
         c.set('app', 'dia_chi', APP_MAC_DINH)
-    ip = input(f'IP máy vân tay (Menu → Kết nối → Mạng) [{c.get("may", "ip", fallback="192.168.1.201")}]: ').strip() or c.get('may', 'ip', fallback='192.168.1.201')
-    c.set('may', 'ip', ip)
-    c.set('may', 'cong', c.get('may', 'cong', fallback='4370'))
-    mk = input(f'Mật khẩu kết nối (Comm Key) của máy vân tay, không có thì Enter [{c.get("may", "mat_khau", fallback="0")}]: ').strip()
-    c.set('may', 'mat_khau', mk or c.get('may', 'mat_khau', fallback='0'))
+    print('\nLấy dữ liệu từ đâu?')
+    print('  1. Phần mềm MitaPro trên máy này (SQL Server) — NÊN CHỌN, ghép đúng mã nhân viên')
+    print('  2. Kết nối thẳng máy vân tay qua mạng (chỉ khi mã chấm công = mã nhân viên)')
+    cu = '2' if c.get('nguon', 'loai', fallback='sql') == 'may' else '1'
+    chon = (input(f'Chọn 1 hoặc 2 [{cu}]: ').strip() or cu)
     c.set('chay', 'phut', c.get('chay', 'phut', fallback='5'))
     c.set('chay', 'so_ngay_lan_dau', c.get('chay', 'so_ngay_lan_dau', fallback='40'))
-    print('\nThử kết nối máy vân tay...')
-    try:
-        ds, mo_ta = keo_luot(c)
-        print(f'  OK: {mo_ta or "máy vân tay"} — đang lưu {len(ds)} lượt chấm')
-    except Exception as e:
-        print(f'  CHƯA KẾT NỐI ĐƯỢC: {e}')
-        print('  Kiểm tra: máy vân tay cắm dây mạng chung với máy tính này? IP đúng? (vẫn lưu cấu hình, sửa sau bằng cách chạy lại CAI-DAT.bat)')
+    if chon == '2':
+        c.set('nguon', 'loai', 'may')
+        ip = input(f'IP máy vân tay (Menu → Kết nối → Mạng) [{c.get("may", "ip", fallback="192.168.1.201")}]: ').strip() or c.get('may', 'ip', fallback='192.168.1.201')
+        c.set('may', 'ip', ip)
+        c.set('may', 'cong', c.get('may', 'cong', fallback='4370'))
+        mk = input(f'Mật khẩu kết nối (Comm Key) của máy vân tay, không có thì Enter [{c.get("may", "mat_khau", fallback="0")}]: ').strip()
+        c.set('may', 'mat_khau', mk or c.get('may', 'mat_khau', fallback='0'))
+        print('\nThử kết nối máy vân tay...')
+        try:
+            ds, mo_ta = keo_luot(c)
+            print(f'  OK: {mo_ta or "máy vân tay"} — đang lưu {len(ds)} lượt chấm')
+        except Exception as e:
+            print(f'  CHƯA KẾT NỐI ĐƯỢC: {e}')
+            print('  Kiểm tra: máy vân tay cắm dây mạng chung với máy tính này? IP đúng? (vẫn lưu cấu hình, sửa sau bằng cách chạy lại CAI-DAT.bat)')
+    else:
+        c.set('nguon', 'loai', 'sql')
+        print('Xem góc dưới phần mềm MitaPro: "Máy chủ: .\\SQLEXPRESS   Dữ liệu: MITACOSQL"')
+        c.set('sql', 'may_chu', input(f'Máy chủ SQL [{c.get("sql", "may_chu", fallback=".\\SQLEXPRESS")}]: ').strip() or c.get('sql', 'may_chu', fallback='.\\SQLEXPRESS'))
+        c.set('sql', 'csdl', input(f'Tên dữ liệu [{c.get("sql", "csdl", fallback="MITACOSQL")}]: ').strip() or c.get('sql', 'csdl', fallback='MITACOSQL'))
+        tk = input(f'Tài khoản SQL (Enter = dùng tài khoản Windows) [{c.get("sql", "tai_khoan", fallback="")}]: ').strip()
+        c.set('sql', 'tai_khoan', tk or c.get('sql', 'tai_khoan', fallback=''))
+        if c.get('sql', 'tai_khoan'):
+            c.set('sql', 'mat_khau', input('Mật khẩu SQL: ').strip())
+        print('\nThử đọc dữ liệu MitaPro...')
+        try:
+            ds, mo_ta = keo_sql(c, datetime.now() - timedelta(days=7))
+            thieu = sum(1 for x in ds if x['ma'].startswith('CC'))
+            print(f'  OK: {mo_ta}\n  7 ngày qua có {len(ds)} lượt chấm' + (f' — {thieu} lượt chưa có mã nhân viên trong MitaPro' if thieu else ''))
+            for x in ds[-5:]:
+                print('    ', x['ma'], x['luc'])
+        except Exception as e:
+            print(f'  CHƯA ĐỌC ĐƯỢC: {e}')
+            print('  Thử: nhập tài khoản SQL (thường là "sa") ở bước trên, hoặc chạy "dong-bo-mita xem-sql" và gửi file cau-truc-sql.txt cho kỹ thuật.')
     ma = input('\nMã ghép 6 số (lấy trong app): ').strip()
     if ma:
         r = goi_app(c, 'kiosk/ghep', {'ma_ghep': ma})
@@ -186,10 +326,12 @@ def main():
         if lenh == 'ghep':
             lenh_ghep()
         elif lenh == 'kiem-tra':
-            c = doc_ch(); ds, mo_ta = keo_luot(c)
-            print(f'Máy: {mo_ta}\nSố lượt đang lưu: {len(ds)}')
+            c = doc_ch(); ds, mo_ta = lay_luot(c, (datetime.now() - timedelta(days=7)).strftime('%Y-%m-%d %H:%M:%S'))
+            print(f'Nguồn: {mo_ta}\nSố lượt 7 ngày qua: {len(ds)}')
             for x in ds[-10:]:
                 print('  ', x['ma'], x['luc'])
+        elif lenh == 'xem-sql':
+            xem_sql(doc_ch())
         elif lenh == 'mot-lan':
             dong_bo(doc_ch())
         else:
