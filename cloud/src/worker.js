@@ -147,6 +147,10 @@ async function xuLy(req, env, url) {
 
   // ---------- máy tính bảng (kiosk) ----------
   // chương trình đồng bộ máy vân tay MITA (chạy trên máy tính phòng nhân sự) gửi lượt chấm lên: [{ma, luc}]
+  if (dd === '/api/mita/hoi' && m === 'POST') {   // chương trình đồng bộ hỏi: có ai bấm "Cập nhật ngay" không?
+    const k = await kioskTuHeader(req);
+    return { can: !!k.yeu_cau };
+  }
   if (dd === '/api/mita/day' && m === 'POST') {
     const k = await kioskTuHeader(req);
     if (k.loai !== 'mita') throw cam('Thiết bị này không phải loại máy vân tay MITA');
@@ -165,7 +169,7 @@ async function xuLy(req, env, url) {
     let moi = 0;
     for (let i = 0; i < stm.length; i += 100) moi += (await batch(stm.slice(i, i + 100))).reduce((s, r) => s + (r.meta?.changes || 0), 0);
     const tt = body.loi ? 'Lỗi: ' + String(body.loi).slice(0, 300) : `Nhận ${ds.length} lượt, mới ${moi}` + (khongCo.size ? ` · ${khongCo.size} mã không có trong hồ sơ` : '') + (body.may ? ` · ${String(body.may).slice(0, 80)}` : '');
-    await run('update kiosk set lan_cuoi=?, tinh_trang=? where id=?', bayGio(), tt, k.id);
+    await run('update kiosk set lan_cuoi=?, tinh_trang=?, yeu_cau=null where id=?', bayGio(), tt, k.id);
     return { ok: true, nhan: ds.length, moi, khong_co_ma: [...khongCo].slice(0, 50) };
   }
   if (dd === '/api/kiosk/ghep' && m === 'POST') {
@@ -654,7 +658,17 @@ async function xuLy(req, env, url) {
   }
 
   // ---- máy tính bảng ----
-  if (dd === '/api/kiosk' && m === 'GET') { chan(toi, 'kiosk'); return all('select id, ten, ma_ghep, token is not null as da_ghep, tao_luc, loai, lan_cuoi, tinh_trang from kiosk order by id'); }
+  if (dd === '/api/kiosk' && m === 'GET') { chan(toi, 'kiosk'); return all('select id, ten, ma_ghep, token is not null as da_ghep, tao_luc, loai, lan_cuoi, tinh_trang, yeu_cau from kiosk order by id'); }
+  // nút "Cập nhật ngay": yêu cầu mọi chương trình đồng bộ MITA lấy dữ liệu ngay
+  if (dd === '/api/mita/yeu-cau' && m === 'POST') {
+    chan(toi, 'cong_xem');
+    const r = await run("update kiosk set yeu_cau=? where loai='mita' and token is not null", bayGio());
+    return { ok: true, so_may: r.meta?.changes || 0, luc: bayGio() };
+  }
+  if (dd === '/api/mita/tinh-trang' && m === 'GET') {
+    chan(toi, 'cong_xem');
+    return all("select ten, lan_cuoi, tinh_trang, yeu_cau from kiosk where loai='mita' and token is not null order by id");
+  }
   if (dd === '/api/kiosk' && m === 'POST') {
     chan(toi, 'kiosk');
     if (body.xoa) { await run('delete from kiosk where id=?', body.id); return { ok: true }; }

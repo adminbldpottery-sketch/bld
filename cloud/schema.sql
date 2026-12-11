@@ -99,7 +99,8 @@ CREATE TABLE IF NOT EXISTS kiosk (
   tao_luc TEXT DEFAULT (datetime('now','+7 hours')),
   loai TEXT DEFAULT 'kiosk',               -- kiosk (máy tính bảng) | mita (chương trình đồng bộ máy vân tay)
   lan_cuoi TEXT,                           -- lần cuối thiết bị liên lạc
-  tinh_trang TEXT                          -- thông báo gần nhất (đã gửi bao nhiêu lượt / lỗi gì)
+  tinh_trang TEXT,                         -- thông báo gần nhất (đã gửi bao nhiêu lượt / lỗi gì)
+  yeu_cau TEXT                             -- lúc có người bấm "Cập nhật ngay" (chương trình đồng bộ thấy thì chạy ngay)
 );
 
 -- ===== Cơm =====

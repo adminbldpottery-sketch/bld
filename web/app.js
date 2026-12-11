@@ -640,9 +640,35 @@ function inThe(ds) {
   w.document.close();
 }
 
+// nút "Cập nhật ngay": nhờ chương trình đồng bộ trên máy MitaPro lấy dữ liệu liền (nó hỏi app 30 giây/lần)
+async function capNhatNgay(sau) {
+  const truoc = await api('mita/tinh-trang'), r = await api('mita/yeu-cau', {});
+  // máy im lặng quá 30 phút coi như đang tắt — không chờ nó
+  const tat = new Set(truoc.filter(k => !k.lan_cuoi || Date.parse(r.luc.replace(' ', 'T')) - Date.parse(k.lan_cuoi.replace(' ', 'T')) > 30 * 60e3).map(k => k.ten));
+  if (!r.so_may) throw new Error('Chưa có máy MitaPro nào được ghép — vào Nhân sự → Kết nối máy chấm công');
+  let dung = false;
+  const d = hop(`<h2>⟳ Đang cập nhật từ máy chấm công</h2><p id="cn-tt">Đã gửi yêu cầu tới máy tính MitaPro. Thường mất <b>30 giây – 1 phút</b>…</p><div class="mo" id="cn-dem"></div>
+    <div class="hang" style="margin-top:12px"><span class="gian"></span><button class="nut" data-dong>Đóng (vẫn chạy tiếp)</button></div>`);
+  d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-dong]')) dung = true; });
+  const bd = Date.now();
+  while (!dung && Date.now() - bd < 150e3) {
+    await new Promise(x => setTimeout(x, 5000));
+    d.querySelector('#cn-dem').textContent = `Đã chờ ${Math.round((Date.now() - bd) / 1000)} giây`;
+    const ds = await api('mita/tinh-trang').catch(() => []);
+    const xong = k => !k.yeu_cau && k.lan_cuoi >= r.luc;
+    if (ds.some(xong) && ds.every(k => xong(k) || tat.has(k.ten))) {
+      const loi = ds.some(k => xong(k) && /^Lỗi/.test(k.tinh_trang || ''));
+      d.querySelector('#cn-tt').innerHTML = (loi ? '<span class="nhan do">Có lỗi</span> ' : '<span class="nhan xanh">Xong</span> ') + ds.map(k => `<b>${esc(k.ten)}</b>: ${xong(k) ? esc(k.tinh_trang || '') : '<span class="mo">không phản hồi (máy tính đang tắt?)</span>'}`).join('<br>');
+      d.querySelector('#cn-dem').textContent = ''; d.querySelector('h2').textContent = loi ? '⚠️ Cập nhật có lỗi' : '✓ Đã cập nhật';
+      if (!loi) { bao('Đã cập nhật dữ liệu chấm công'); await sau?.(); }
+      return;
+    }
+  }
+  if (!dung) { d.querySelector('#cn-tt').innerHTML = '<span class="nhan vang">Chưa thấy phản hồi</span> Máy tính MitaPro có thể đang tắt, mất mạng, hoặc chương trình đồng bộ chưa phải bản mới. Dữ liệu vẫn tự lên khi máy tính chạy lại.'; d.querySelector('#cn-dem').textContent = ''; }
+}
 async function trangBangCong(el) {
   el.innerHTML = `<h1>Bảng chấm công</h1><div class="hang khong-in" style="margin-bottom:12px">${oThang('th')}${await oBoPhan('bp')}<span class="gian"></span>
-   ${co('cong_sua') ? '<button class="nut" id="nhap">Nhập file máy MITA</button>' : ''}<button class="nut" id="xuat">Xuất Excel</button><button class="nut" id="in">In</button></div>
+   <button class="nut chinh" id="cap-nhat" title="Lấy ngay lượt chấm mới từ MitaPro">⟳ Cập nhật từ máy chấm công</button>${co('cong_sua') ? '<button class="nut" id="nhap">Nhập file máy MITA</button>' : ''}<button class="nut" id="xuat">Xuất Excel</button><button class="nut" id="in">In</button></div>
    <p class="mo khong-in" style="margin-top:0">Bấm vào một ô ngày để sửa giờ vào/ra hoặc ghi nghỉ phép. Ô đỏ = thiếu giờ ra, vàng = đi trễ.</p><div id="kq"></div>`;
   let t;
   const ve = async () => {
@@ -663,6 +689,7 @@ async function trangBangCong(el) {
     ...t.dong.flatMap(d => [[d.ma, d.ho_ten, d.bo_phan, 'HC', ...d.ngay.map(x => x.n || x.hc || ''), d.gio_hc, d.ngay_cong, d.gio_tc, d.gio_tc_cn, d.lan_com, d.phep_nam, d.co_phep, d.khong_phep, d.chuyen_can],
       ['', '', '', 'TC', ...d.ngay.map(x => x.tc || '')]])]);
   $('#nhap') && ($('#nhap').onclick = thu_(() => nhapMITA(ve)));
+  $('#cap-nhat').onclick = thu_(() => capNhatNgay(ve));
   await ve();
 }
 // bấm tên → tổng thể cả tháng của một người: số liệu tổng, từng ngày vào/ra, in riêng, chuyển người trước/sau
@@ -852,7 +879,7 @@ async function trangKiosk(el) {
      <li>Bấm <b>+ Thêm</b> bên dưới để lấy <b>mã ghép</b>.</li>
      <li>Bấm đúp <b>CAI-DAT.bat</b> → chọn <b>1 (MitaPro)</b> → Enter các bước mặc định → nhập mã ghép. Xong — chương trình tự chạy mỗi khi bật máy tính.</li></ol>
     <p class="mo">MitaPro vẫn tải dữ liệu từ máy vân tay như bình thường (ADMS). Nhân viên nào trong MitaPro chưa điền <b>Mã</b> sẽ hiện "mã không có trong hồ sơ" dạng <b>CC + mã chấm công</b>.</p>
-    <form class="hang" id="f-mita"><input name="ten" placeholder="Tên, vd: Máy vân tay cổng" required><input type="hidden" name="loai" value="mita"><button class="nut chinh">+ Thêm</button></form>
+    <form class="hang" id="f-mita"><input name="ten" placeholder="Tên, vd: Máy vân tay cổng" required><input type="hidden" name="loai" value="mita"><button class="nut chinh">+ Thêm</button>${mita.some(k => k.da_ghep) ? '<button type="button" class="nut" id="cap-nhat">⟳ Cập nhật ngay</button>' : ''}</form>
     ${mita.length ? `<div class="cuon" style="margin-top:10px"><table><tr><th>Máy</th><th>Tình trạng</th><th>Lần gửi gần nhất</th><th>Mã ghép</th><th></th></tr>${mita.map(k => `<tr><td>${esc(k.ten)}</td><td>${tinhTrang(k)}</td><td class="mo">${esc(k.tinh_trang || '')}</td><td><b>${esc(k.ma_ghep || '')}</b></td><td>${nut(k)}</td></tr>`).join('')}</table></div>` : ''}
     <p class="mo" style="margin-bottom:0">Máy tính phòng nhân sự tắt thì dữ liệu vẫn nằm trong máy vân tay — bật lại là tự gửi bù. </p></div>
    <div class="the" id="nhap-excel"><h2 style="margin-top:0">② Nhập file Excel từ phần mềm MITA</h2>
@@ -862,6 +889,7 @@ async function trangKiosk(el) {
     <form class="hang" id="f"><input name="ten" placeholder="Tên máy, vd: Cổng chính" required><button class="nut chinh">+ Thêm máy</button></form>
     ${bang.length ? `<div class="cuon" style="margin-top:10px"><table><tr><th>Máy</th><th>Trạng thái</th><th>Mã ghép</th><th></th></tr>${bang.map(k => `<tr><td>${esc(k.ten)}</td><td>${k.da_ghep ? '<span class="nhan xanh">Đang hoạt động</span>' : '<span class="nhan vang">Chờ ghép</span>'}</td><td><b>${esc(k.ma_ghep || '')}</b></td><td>${nut(k)}</td></tr>`).join('')}</table></div>` : ''}</div>`;
   el.querySelectorAll('[data-cuon]').forEach(a => a.onclick = e => { e.preventDefault(); document.getElementById(a.dataset.cuon).scrollIntoView({ behavior: 'smooth' }); });
+  el.querySelector('#cap-nhat')?.addEventListener('click', thu_(() => capNhatNgay(() => trangKiosk(el))));
   el.querySelector('#nhap-mita')?.addEventListener('click', thu_(() => nhapMITA(() => bao('Đã nhập — xem ở Bảng chấm công / Lượt quẹt'))));
   el.querySelectorAll('#f,#f-mita').forEach(f => f.onsubmit = thu_(async e => { e.preventDefault(); await api('kiosk', Object.fromEntries(new FormData(e.target))); trangKiosk(el); }));
   el.querySelectorAll('[data-g],[data-x]').forEach(b => b.onclick = thu_(async () => { if (b.dataset.x && !confirm('Gỡ thiết bị này? Nó sẽ không gửi được dữ liệu nữa.')) return; if (b.dataset.g && !confirm('Tạo mã ghép mới? Thiết bị đang chạy sẽ bị ngắt cho tới khi ghép lại.')) return; await api('kiosk', b.dataset.x ? { id: +b.dataset.x, xoa: true } : { id: +b.dataset.g }); trangKiosk(el); }));

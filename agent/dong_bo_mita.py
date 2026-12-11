@@ -351,7 +351,16 @@ def chay_mai():
             dong_bo(c)
         except Exception as e:
             ghi('LỖI:', e)
-        time.sleep(max(1, c.getint('chay', 'phut', fallback=5)) * 60)
+        # chờ tới lượt sau; giữa chừng cứ ~30 giây hỏi app xem có ai bấm "Cập nhật ngay" không
+        het = time.time() + max(1, c.getint('chay', 'phut', fallback=5)) * 60
+        while time.time() < het:
+            time.sleep(min(c.getint('chay', 'hoi_giay', fallback=30), max(1, het - time.time())))
+            try:
+                if goi_app(c, 'mita/hoi', {}, c.get('app', 'token', fallback='')).get('can'):
+                    ghi('Có yêu cầu "Cập nhật ngay" từ app')
+                    break
+            except Exception:
+                pass
 
 
 def main():
