@@ -478,33 +478,49 @@ async function trangDuyetPhep(el) {
 }
 
 // =============== NHÂN SỰ ===============
+const LOAI_LD = { chinh_thuc: 'Chính thức', thoi_vu: 'Thời vụ' };
+const chuanLoaiLD = v => { const t = String(v ?? '').toLowerCase().trim(); return !t ? undefined : /thời vụ|thoi vu|thoi_vu|^tv$|mùa vụ|khoán/.test(t) ? 'thoi_vu' : /chính thức|chinh thuc|chinh_thuc|^ct$|hđlđ|không xác định|xác định thời hạn/.test(t) ? 'chinh_thuc' : undefined; };
 const TRUONG_NV = [['ma', 'Mã NV'], ['ho_ten', 'Họ tên'], ['bo_phan', 'Bộ phận'], ['to_nhom', 'Tổ / hồ'], ['chuc_vu', 'Chức vụ'], ['ca', 'Ca (C0700/C0715/C0730)'], ['cong_ty', 'Công ty / chi nhánh'],
-  ['quoc_tich', 'Quốc tịch'], ['loai_ld', 'Loại lao động'], ['ngay_vao', 'Ngày vào', 'date'], ['ngay_nghi', 'Ngày nghỉ việc', 'date'], ['ly_do_nghi', 'Lý do nghỉ'], ['ngay_sinh', 'Ngày sinh', 'date'], ['gioi_tinh', 'Giới tính'],
+  ['quoc_tich', 'Quốc tịch'], ['loai_ld', 'Loại lao động', 'loai_ld'], ['ngay_vao', 'Ngày vào', 'date'], ['ngay_nghi', 'Ngày nghỉ việc', 'date'], ['ly_do_nghi', 'Lý do nghỉ'], ['ngay_sinh', 'Ngày sinh', 'date'], ['gioi_tinh', 'Giới tính'],
   ['cccd', 'Số CCCD'], ['cccd_ngay_cap', 'Ngày cấp CCCD', 'date'], ['cccd_noi_cap', 'Nơi cấp'], ['dan_toc', 'Dân tộc'], ['ton_giao', 'Tôn giáo'], ['que_quan', 'Hộ khẩu thường trú'], ['tam_tru', 'Tạm trú'], ['sdt', 'Điện thoại'],
   ['trinh_do', 'Trình độ'], ['so_bhxh', 'Mã số BHXH'], ['ngay_dong_bh', 'Ngày đóng BH', 'date'], ['ghi_chu', 'Ghi chú']];
 async function trangNhanVien(el) {
   el.innerHTML = `<h1>Hồ sơ nhân viên</h1><div class="hang khong-in" style="margin-bottom:12px"><input id="tim" placeholder="Tìm mã, tên…">${await oBoPhan('bp')}
-   <select id="tt"><option value="">Đang làm</option><option value="nghi">Đã nghỉ</option><option value="tat_ca">Tất cả</option></select><span class="gian"></span>
+   <select id="tt"><option value="">Đang làm</option><option value="nghi">Đã nghỉ</option><option value="tat_ca">Tất cả</option></select>
+   <select id="loai"><option value="">Mọi loại lao động</option>${Object.entries(LOAI_LD).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select><span class="gian"></span>
    ${co('ns_sua') ? '<button class="nut chinh" id="them">+ Thêm</button><button class="nut" id="nhap">Nhập Excel</button>' : ''}<button class="nut" id="xuat">Xuất Excel</button><button class="nut" onclick="print()">In danh sách</button>${co('ns_sua') || co('tk_sua') ? '<button class="nut" id="the">In thẻ QR</button>' : ''}</div><div id="kq"></div>`;
   let ds = [];
   const ve = () => {
-    const t = $('#tim').value.toLowerCase(), l = ds.filter(x => !t || (x.ma + ' ' + x.ho_ten).toLowerCase().includes(t));
-    $('#kq').innerHTML = tieuDeIn('DANH SÁCH NHÂN VIÊN', $('#bp').value) + `<div class="mo khong-in" style="margin-bottom:6px">${l.length} người</div><div class="cuon"><table><tr><th>Mã</th><th>Họ tên</th><th>Bộ phận</th><th>Tổ</th><th>Ca</th><th>Ngày vào</th><th>Quốc tịch</th><th class="khong-in">Tài khoản</th></tr>
-     ${l.map(x => `<tr data-id="${x.id}" style="cursor:pointer"><td>${esc(x.ma)}</td><td>${esc(x.ho_ten)}</td><td>${esc(x.bo_phan)}</td><td>${esc(x.to_nhom || '')}</td><td>${esc((x.ca || '').replace(/^C(\d\d)(\d\d)$/, '$1:$2'))}</td><td>${ngayVN(x.ngay_vao)}</td><td>${esc(x.quoc_tich || '')}</td>
+    const t = $('#tim').value.toLowerCase(), lo = $('#loai').value, l = ds.filter(x => (!t || (x.ma + ' ' + x.ho_ten).toLowerCase().includes(t)) && (!lo || (x.loai_ld || 'chinh_thuc') === lo));
+    const dem = k => ds.filter(x => (x.loai_ld || 'chinh_thuc') === k).length;
+    $('#kq').innerHTML = tieuDeIn('DANH SÁCH NHÂN VIÊN', $('#bp').value) + `<div class="hang khong-in" style="margin-bottom:6px"><span class="mo">${l.length} người · Chính thức ${dem('chinh_thuc')} · Thời vụ ${dem('thoi_vu')}</span><span class="gian"></span>${co('ns_sua') ? '<span class="mo" id="so-chon"></span><button class="nut nho" id="dat-loai" disabled>Đổi loại lao động người đã tích…</button>' : ''}</div><div class="cuon"><table><tr>${co('ns_sua') ? '<th class="khong-in"><input type="checkbox" id="chon-het" title="Tích tất cả"></th>' : ''}<th>Mã</th><th>Họ tên</th><th>Loại</th><th>Bộ phận</th><th>Tổ</th><th>Ca</th><th>Ngày vào</th><th>Quốc tịch</th><th class="khong-in">Tài khoản</th></tr>
+     ${l.map(x => `<tr data-id="${x.id}" style="cursor:pointer">${co('ns_sua') ? `<td class="khong-in"><input type="checkbox" class="chon" value="${x.id}"></td>` : ''}<td>${esc(x.ma)}</td><td>${esc(x.ho_ten)}</td><td style="white-space:nowrap">${x.loai_ld === 'thoi_vu' ? '<span class="nhan vang">Thời vụ</span>' : '<span class="mo">Chính thức</span>'}</td><td>${esc(x.bo_phan)}</td><td>${esc(x.to_nhom || '')}</td><td>${esc((x.ca || '').replace(/^C(\d\d)(\d\d)$/, '$1:$2'))}</td><td>${ngayVN(x.ngay_vao)}</td><td>${esc(x.quoc_tich || '')}</td>
        <td class="khong-in">${x.vai_tro !== 'nhan_vien' ? `<span class="nhan lam">${esc(VAI[x.vai_tro])}</span> ` : ''}${x.da_kich_hoat ? '<span class="nhan xanh">Đã kích hoạt</span>' : '<span class="nhan">Chưa</span>'}${x.cho_cham_dt ? ' <span class="nhan">ĐT</span>' : ''}</td></tr>`).join('')}</table></div>`;
-    $('#kq').querySelectorAll('tr[data-id]').forEach(r => r.onclick = () => suaNV(ds.find(x => x.id === +r.dataset.id), tai));
+    $('#kq').querySelectorAll('tr[data-id]').forEach(r => r.onclick = e => { if (e.target.closest('td')?.querySelector('.chon')) return; suaNV(ds.find(x => x.id === +r.dataset.id), tai); });
+    const capNhatChon = () => { const n = $('#kq').querySelectorAll('.chon:checked').length; if ($('#dat-loai')) { $('#dat-loai').disabled = !n; $('#so-chon').textContent = n ? `Đã tích ${n}` : ''; } };
+    $('#kq').querySelectorAll('.chon').forEach(c => c.onchange = capNhatChon);
+    $('#chon-het') && ($('#chon-het').onchange = e => { $('#kq').querySelectorAll('.chon').forEach(c => c.checked = e.target.checked); capNhatChon(); });
+    $('#dat-loai') && ($('#dat-loai').onclick = () => {
+      const ids = [...$('#kq').querySelectorAll('.chon:checked')].map(c => +c.value);
+      hop(`<h2>Đổi loại lao động cho ${ids.length} người</h2><div class="hang">${Object.entries(LOAI_LD).map(([k, v]) => `<button class="nut ${k === 'thoi_vu' ? 'chinh' : ''}" data-loai="${k}">${v}</button>`).join('')}<span class="gian"></span><button class="nut" data-dong>Hủy</button></div><p class="mo" id="tien-do"></p>`, d =>
+        d.querySelectorAll('[data-loai]').forEach(b => b.onclick = thu_(async () => {
+          d.querySelectorAll('button').forEach(x => x.disabled = true);
+          for (let i = 0; i < ids.length; i++) { d.querySelector('#tien-do').textContent = `Đang lưu ${i + 1}/${ids.length}…`; await api('nhan-vien', { id: ids[i], loai_ld: b.dataset.loai }); }
+          d.remove(); bao(`Đã đổi ${ids.length} người sang ${LOAI_LD[b.dataset.loai]}`); tai();
+        })));
+    });
   };
   const tai = async () => { ds = await api(`nhan-vien?bo_phan=${encodeURIComponent($('#bp').value)}&trang_thai=${$('#tt').value}`); ve(); };
-  $('#tim').oninput = ve; $('#bp').onchange = $('#tt').onchange = thu_(tai);
+  $('#tim').oninput = $('#loai').onchange = ve; $('#bp').onchange = $('#tt').onchange = thu_(tai);
   $('#them') && ($('#them').onclick = () => suaNV({}, tai));
   $('#nhap') && ($('#nhap').onclick = thu_(() => nhapNV(tai)));
-  $('#xuat').onclick = () => xuatExcel('nhan-vien.xlsx', [TRUONG_NV.map(t => t[1]), ...ds.map(x => TRUONG_NV.map(t => x[t[0]] ?? ''))]);
+  $('#xuat').onclick = () => xuatExcel('nhan-vien.xlsx', [TRUONG_NV.map(t => t[1]), ...ds.map(x => TRUONG_NV.map(t => t[0] === 'loai_ld' ? LOAI_LD[x.loai_ld || 'chinh_thuc'] : x[t[0]] ?? ''))]);
   $('#the') && ($('#the').onclick = () => inThe(ds));
   await tai();
 }
 function suaNV(nv, xong) {
   const sua = co('ns_sua'), tk = co('tk_sua') && nv.id;
-  hop(`<h2>${nv.id ? esc(nv.ma + ' – ' + nv.ho_ten) : 'Thêm nhân viên'}</h2><form id="f" class="form">${TRUONG_NV.map(([k, t, kieu]) => `<label class="o">${t}<input name="${k}" type="${kieu || 'text'}" value="${esc(nv[k] ?? '')}" ${sua ? '' : 'readonly'}></label>`).join('')}</form>
+  hop(`<h2>${nv.id ? esc(nv.ma + ' – ' + nv.ho_ten) : 'Thêm nhân viên'}</h2><form id="f" class="form">${TRUONG_NV.map(([k, t, kieu]) => kieu === 'loai_ld' ? `<label class="o">${t}<select name="${k}" ${sua ? '' : 'disabled'}>${Object.entries(LOAI_LD).map(([v, ten]) => `<option value="${v}" ${(nv[k] || 'chinh_thuc') === v ? 'selected' : ''}>${ten}</option>`).join('')}</select></label>` : `<label class="o">${t}<input name="${k}" type="${kieu || 'text'}" value="${esc(nv[k] ?? '')}" ${sua ? '' : 'readonly'}></label>`).join('')}</form>
    ${tk ? `<h2>Tài khoản & chấm công</h2><div class="form" id="tk">
      <label class="o">Vai trò<select name="vai_tro">${Object.entries(VAI).map(([k, v]) => `<option value="${k}" ${nv.vai_tro === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
      <label class="o">Bộ phận quản lý (cho Quản lý, cách nhau dấu phẩy)<input name="pham_vi" value="${esc(JSON.parse(nv.pham_vi || '[]').join(', '))}"></label>
@@ -635,7 +651,7 @@ function inPhieuKichHoat(ds) {
 // đọc danh sách nhân sự từ Excel: dò dòng tiêu đề, ghép tiêu đề 2 tầng
 const KHOP_NV = [['ma', /^(mã số|mã nv|msnv|mnv|mã|mã nhân viên|mã số nhân viên)$/], ['ho_ten', /^(họ và tên|họ tên|tên nhân viên)/], ['bo_phan', /^bộ phận/], ['ngay_vao', /ngày vào/], ['ngay_sinh', /(ngày tháng năm sinh|ngày sinh)/],
   ['gioi_tinh', /giới tính/], ['cccd', /(cmnd|cccd).*số|^(cmnd|cccd)/], ['cccd_ngay_cap', /(cmnd|cccd).*ngày cấp/], ['cccd_noi_cap', /(cmnd|cccd).*nơi cấp/], ['dan_toc', /dân tộc/], ['ton_giao', /tôn giáo/],
-  ['que_quan', /(hộ khẩu|quê quán|thường trú)/], ['tam_tru', /tạm trú/], ['sdt', /(điện thoại|sđt)/], ['trinh_do', /trình độ/], ['so_bhxh', /bảo hiểm.*mã số|số bhxh/], ['ngay_dong_bh', /bảo hiểm.*ngày cấp|ngày đóng/], ['ghi_chu', /ghi chú/]];
+  ['que_quan', /(hộ khẩu|quê quán|thường trú)/], ['tam_tru', /tạm trú/], ['sdt', /(điện thoại|sđt)/], ['trinh_do', /trình độ/], ['so_bhxh', /bảo hiểm.*mã số|số bhxh/], ['ngay_dong_bh', /bảo hiểm.*ngày cấp|ngày đóng/], ['ghi_chu', /ghi chú/], ['loai_ld', /(loại (lao động|hợp đồng|hđ|nhân viên|nv)|hình thức (lao động|làm việc|hợp đồng)|thời vụ)/]];
 const giaTriO = v => v instanceof Date ? new Date(v.getTime() - v.getTimezoneOffset() * 60000).toISOString().slice(0, 10) : typeof v === 'string' && /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(v.trim()) ? v.trim().split('/').reverse().map(x => x.padStart(2, '0')).join('-') : v;
 function docBangCoTieuDe(ws, khop, batBuoc) {
   const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null, raw: true });
@@ -654,7 +670,7 @@ async function nhapNV(xong) {
   const wb = await docExcel(f); let ds = [];
   for (const ten of wb.SheetNames) {
     const b = docBangCoTieuDe(wb.Sheets[ten], KHOP_NV, [/^(mã số|mã nv|msnv|mnv|mã|mã nhân viên|mã số nhân viên)$/, /(họ (và )?tên|tên nhân viên)/]); if (!b) continue;
-    for (const r of b.dong) { const x = {}; for (const [k, j] of Object.entries(b.cot)) x[k] = giaTriO(r[j]); x.ma = String(x.ma ?? '').trim(); if (/^\d+$/.test(x.ma)) x.ma = x.ma.padStart(5, '0'); if (x.ma && x.ho_ten && /^\d+$/.test(x.ma) && x.ma !== '00000') ds.push(x); }
+    for (const r of b.dong) { const x = {}; for (const [k, j] of Object.entries(b.cot)) x[k] = giaTriO(r[j]); if ('loai_ld' in x) x.loai_ld = chuanLoaiLD(x.loai_ld); x.ma = String(x.ma ?? '').trim(); if (/^\d+$/.test(x.ma)) x.ma = x.ma.padStart(5, '0'); if (x.ma && x.ho_ten && /^\d+$/.test(x.ma) && x.ma !== '00000') ds.push(x); }
     if (ds.length) break;
   }
   if (!ds.length) throw new Error('Không tìm thấy bảng có cột "Mã" và "Họ tên" trong file');
