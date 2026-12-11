@@ -815,7 +815,8 @@ async function trangKiosk(el) {
    </div>
    <div class="the" id="mita-tu-dong"><h2 style="margin-top:0">① Máy vân tay MITA → app (tự động)</h2>
     <p style="margin-top:0">Chương trình nhỏ chạy ngầm trên <b>máy tính phòng nhân sự</b>, cứ 5 phút kéo lượt chấm từ máy vân tay (qua mạng LAN) rồi đẩy lên app.</p>
-    <ol style="line-height:1.7;padding-left:20px"><li>Trên máy tính phòng nhân sự: <a href="/tai/dong-bo-mita.zip" download><b>Tải chương trình đồng bộ</b></a> → giải nén ra ổ C hoặc D.</li>
+    <ol style="line-height:1.7;padding-left:20px"><li>Trên máy tính phòng nhân sự: <a href="/tai/dong-bo-mita.zip" download="dong-bo-mita.zip"><b>Tải chương trình đồng bộ</b></a> (8,5 MB) → giải nén ra ổ C hoặc D.
+       <div class="nhan vang" style="display:block;border-radius:8px;padding:8px 10px;margin:6px 0;font-weight:400;line-height:1.5">⚠️ Chrome/Edge có thể báo <b>"không thường được tải xuống"</b> hoặc <b>"không an toàn"</b> vì chương trình tự viết, chưa mua chữ ký số. Bấm biểu tượng <b>tải xuống ⬇</b> góc trên phải → <b>⋯</b> → <b>Giữ lại</b> (Keep). Nếu phần mềm diệt virus xoá file: thêm thư mục chương trình vào <b>danh sách loại trừ</b>.</div></li>
      <li>Bấm <b>+ Thêm</b> bên dưới để lấy <b>mã ghép</b>. Xem <b>địa chỉ IP của máy vân tay</b>: trên máy bấm Menu → Kết nối/Comm → Mạng/Ethernet (vd 192.168.1.201).</li>
      <li>Bấm đúp <b>CAI-DAT.bat</b> → nhập mã ghép và IP máy vân tay. Xong — chương trình tự chạy mỗi khi bật máy tính.</li></ol>
     <form class="hang" id="f-mita"><input name="ten" placeholder="Tên, vd: Máy vân tay cổng" required><input type="hidden" name="loai" value="mita"><button class="nut chinh">+ Thêm</button></form>
