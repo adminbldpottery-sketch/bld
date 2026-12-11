@@ -415,6 +415,87 @@ async function xuLy(req, env, url) {
     else await run('insert into dao_tao_muc(ten,nhom,han_ngay,bo_phan,thu_tu) values(?,?,?,?,(select coalesce(max(thu_tu),0)+1 from dao_tao_muc))', ten, nhom, han, bp);
     return { ok: true };
   }
+  // ---- bảo hiểm xã hội: tăng/giảm lao động ----
+  const chanBH = () => { chan(toi); if (!coQuyen(toi, 'ns_sua') && !coQuyen(toi, 'luong_sua')) throw cam('Bạn không có quyền làm việc này'); };
+  if (dd === '/api/bhxh' && m === 'GET') {
+    chanBH();
+    const thang = /^\d{4}-\d\d$/.test(q.get('thang') || '') ? q.get('thang') : homNay().slice(0, 7);
+    const nv = await all('select id, ma, ho_ten, bo_phan, chuc_vu, ngay_sinh, gioi_tinh, cccd, so_bhxh, ngay_dong_bh, ngay_vao, ngay_nghi, luong_bh, loai_ld from nhan_vien order by bo_phan, ma');
+    const bd = await all('select * from bh_bien_dong order by tu_thang, id');
+    const hd = await all('select nv_id, loai, tu_ngay, den_ngay, luong_cb from hop_dong order by tu_ngay, id');
+    const nghi = await all("select nv_id, ma, count(*) n from nghi where substr(ngay,1,7)=? group by 1, 2", thang);
+    const ts = await all("select nv_id, tu_ngay, den_ngay from che_do where loai='thai_san'");
+    const thangLuong = (await one('select max(thang) t from phieu_luong where thang <= ?', thang))?.t;
+    const luong = thangLuong ? (await all('select nv_id, du_lieu from phieu_luong where thang=?', thangLuong)).map(x => ({ nv_id: x.nv_id, tru_bhxh: +json(x.du_lieu, {})['Trừ BHXH'] || 0 })) : [];
+    return { thang, nv, bd, hd, nghi, ts, thang_luong: thangLuong, luong,
+      toi_thieu_vung: +(await cauHinh('luong_toi_thieu_vung', 4960000)), luong_co_so: +(await cauHinh('luong_co_so', 2340000)) };
+  }
+  if (dd === '/api/bhxh' && m === 'POST') {
+    chanBH();
+    if (body.so_bhxh !== undefined && body.nv_id && !body.loai) { await run('update nhan_vien set so_bhxh=? where id=?', String(body.so_bhxh || '').trim() || null, +body.nv_id); return { ok: true }; }
+    if (body.xoa) { await run('delete from bh_bien_dong where id=?', +body.id); return { ok: true }; }
+    const LOAI = ['khoi_tao', 'tang', 'tang_lai', 'dieu_chinh', 'giam', 'giam_kl', 'giam_ts', 'giam_om'];
+    if (!LOAI.includes(body.loai)) throw sai('Loại biến động không đúng');
+    if (!/^\d{4}-\d\d$/.test(body.tu_thang || '')) throw sai('Cần tháng bắt đầu');
+    const muc = body.muc_luong === '' || body.muc_luong == null ? null : Math.round(+body.muc_luong);
+    if (['tang', 'dieu_chinh', 'khoi_tao'].includes(body.loai) && !muc) throw sai('Cần mức lương đóng BHXH');
+    const v = [body.loai, body.tu_thang, muc, String(body.ly_do || '').slice(0, 200) || null, String(body.ghi_chu || '').slice(0, 300) || null];
+    let id = +body.id;
+    if (id) await run('update bh_bien_dong set loai=?, tu_thang=?, muc_luong=?, ly_do=?, ghi_chu=? where id=?', ...v, id);
+    else id = (await run('insert into bh_bien_dong(loai,tu_thang,muc_luong,ly_do,ghi_chu,nv_id,nguoi_tao) values(?,?,?,?,?,?,?)', ...v, +body.nv_id, toi.id)).meta.last_row_id;
+    if (muc && ['tang', 'tang_lai', 'dieu_chinh', 'khoi_tao'].includes(body.loai)) await run('update nhan_vien set luong_bh=? where id=(select nv_id from bh_bien_dong where id=?)', muc, id);
+    await ghiNhatKy(toi.id, 'bhxh', { id, loai: body.loai, tu_thang: body.tu_thang });
+    return { ok: true, id };
+  }
+  if (dd === '/api/bhxh/nop' && m === 'POST') {          // đánh dấu đã nộp / chưa nộp
+    chanBH();
+    const ids = (body.ids || []).map(Number).filter(Boolean); if (!ids.length) throw sai('Chưa chọn dòng nào');
+    await run(`update bh_bien_dong set trang_thai=?, ngay_nop=? where id in (${ids.map(() => '?').join(',')})`, body.da_nop ? 'da_nop' : 'can_nop', body.da_nop ? (body.ngay_nop || homNay()) : null, ...ids);
+    return { ok: true };
+  }
+  if (dd === '/api/bhxh/khoi-tao' && m === 'POST') {     // lấy danh sách đang đóng từ khoản "Trừ BHXH" của bảng lương
+    chanBH();
+    const t = body.thang; if (!/^\d{4}-\d\d$/.test(t || '')) throw sai('Thiếu tháng');
+    const daCo = new Set((await all('select distinct nv_id from bh_bien_dong')).map(x => x.nv_id));
+    const ds = (await all('select nv_id, du_lieu from phieu_luong where thang=?', t)).map(x => ({ nv_id: x.nv_id, tru: +json(x.du_lieu, {})['Trừ BHXH'] || 0 })).filter(x => x.tru > 0 && !daCo.has(x.nv_id));
+    const stm = [];
+    for (const x of ds) {
+      const muc = Math.round(x.tru / 0.105 / 1000) * 1000;
+      stm.push(prep("insert into bh_bien_dong(nv_id,loai,tu_thang,muc_luong,ly_do,trang_thai,nguoi_tao) values(?,'khoi_tao',?,?,?,'da_nop',?)", x.nv_id, t, muc, `Lấy từ bảng lương ${t} (trừ BHXH ${x.tru.toLocaleString('vi-VN')}đ)`, toi.id));
+      stm.push(prep('update nhan_vien set luong_bh=? where id=?', muc, x.nv_id));
+    }
+    for (let i = 0; i < stm.length; i += 100) await batch(stm.slice(i, i + 100));
+    return { ok: true, so: ds.length };
+  }
+  // ---- chế độ ốm đau, thai sản ----
+  if (dd === '/api/che-do' && m === 'GET') {
+    chanBH();
+    const nam = /^\d{4}$/.test(q.get('nam') || '') ? q.get('nam') : homNay().slice(0, 4);
+    const rows = await all(`select c.*, n.ma, n.ho_ten, n.bo_phan, n.so_bhxh, n.cccd, n.ngay_sinh from che_do c join nhan_vien n on n.id=c.nv_id
+      where substr(c.tu_ngay,1,4)=? or substr(c.den_ngay,1,4)=? order by c.tu_ngay desc`, nam, nam);
+    const om = await all("select nv_id, ngay from nghi where ma in ('OM') and substr(ngay,1,4)=? order by ngay", nam);
+    const nv = await all(`select id, ma, ho_ten, bo_phan, gioi_tinh, so_bhxh, ngay_dong_bh, ngay_vao, luong_bh from nhan_vien where ${conLam(homNay())} or id in (select nv_id from che_do) order by bo_phan, ma`);
+    return { nam, hom_nay: homNay(), rows, om, nv, luong_co_so: +(await cauHinh('luong_co_so', 2340000)) };
+  }
+  if (dd === '/api/che-do' && m === 'POST') {
+    chanBH();
+    if (body.xoa) { await run('delete from che_do where id=?', +body.id); return { ok: true }; }
+    if (body.ids) {
+      const ids = body.ids.map(Number).filter(Boolean); if (!['cho_nop', 'da_nop', 'da_nhan'].includes(body.trang_thai) || !ids.length) throw sai('Dữ liệu không đúng');
+      await run(`update che_do set trang_thai=? where id in (${ids.map(() => '?').join(',')})`, body.trang_thai, ...ids); return { ok: true };
+    }
+    const ngay = s => /^\d{4}-\d\d-\d\d$/.test(s || '') ? s : null;
+    if (!['om', 'con_om', 'thai_san', 'kham_thai', 'duong_suc'].includes(body.loai)) throw sai('Chọn loại chế độ');
+    const v = { loai: body.loai, tu_ngay: ngay(body.tu_ngay), den_ngay: ngay(body.den_ngay), so_ngay: +body.so_ngay || 0, seri: String(body.seri || '').slice(0, 60) || null,
+      ngay_sinh_con: ngay(body.ngay_sinh_con), so_con: +body.so_con || null, muc_luong: Math.round(+body.muc_luong) || null, tien_du_kien: Math.round(+body.tien_du_kien) || null,
+      dot: /^\d{4}-\d\d$/.test(body.dot || '') ? body.dot : null, ghi_chu: String(body.ghi_chu || '').slice(0, 300) || null };
+    if (!v.tu_ngay || !v.den_ngay || v.den_ngay < v.tu_ngay) throw sai('Kiểm tra lại từ ngày – đến ngày');
+    const k = Object.keys(v);
+    if (body.id) { await run(`update che_do set ${k.map(x => x + '=?').join(',')} where id=?`, ...k.map(x => v[x]), +body.id); return { ok: true, id: +body.id }; }
+    const r = await run(`insert into che_do(nv_id, nguoi_tao, ${k.join(',')}) values(?, ?, ${k.map(() => '?').join(',')})`, +body.nv_id, toi.id, ...k.map(x => v[x]));
+    await ghiNhatKy(toi.id, 'che_do', { nv_id: body.nv_id, loai: v.loai, tu_ngay: v.tu_ngay });
+    return { ok: true, id: r.meta.last_row_id };
+  }
   // ---- nhân viên ----
   if (dd === '/api/nhan-vien' && m === 'GET') {
     chan(toi, 'ns_xem');
@@ -791,7 +872,7 @@ async function xuLy(req, env, url) {
   }
   if (dd === '/api/cau-hinh' && m === 'POST') {
     chan(toi, 'cau_hinh');
-    for (const k of ['ip_cong_ty', 'dia_diem', 'bua_an', 'ngay_chay', 'tien_com', 'luu_anh_ngay', 'ten_cong_ty', 'lam_tron_tc', 'muc_chuyen_can']) if (k in body) await datCauHinh(k, body[k]);
+    for (const k of ['ip_cong_ty', 'dia_diem', 'bua_an', 'ngay_chay', 'tien_com', 'luu_anh_ngay', 'ten_cong_ty', 'lam_tron_tc', 'muc_chuyen_can', 'luong_toi_thieu_vung', 'luong_co_so']) if (k in body) await datCauHinh(k, body[k]);
     if (Array.isArray(body.ca_lam)) for (const c of body.ca_lam)
       await run('insert into ca_lam(ma,ten,gio_vao,gio_ra,nghi_tu,nghi_den,gio_hc,tc_som_phut) values(?,?,?,?,?,?,?,?) on conflict(ma) do update set ten=excluded.ten, gio_vao=excluded.gio_vao, gio_ra=excluded.gio_ra, nghi_tu=excluded.nghi_tu, nghi_den=excluded.nghi_den, gio_hc=excluded.gio_hc, tc_som_phut=excluded.tc_som_phut',
         c.ma, c.ten, c.gio_vao, c.gio_ra, c.nghi_tu, c.nghi_den, +c.gio_hc || 8, Math.max(0, +c.tc_som_phut || 0));

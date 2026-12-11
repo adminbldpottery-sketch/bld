@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS nhan_vien (
   ngay_sinh TEXT, gioi_tinh TEXT,
   cccd TEXT, cccd_ngay_cap TEXT, cccd_noi_cap TEXT,
   dan_toc TEXT, ton_giao TEXT, que_quan TEXT, tam_tru TEXT, sdt TEXT, trinh_do TEXT,
-  so_bhxh TEXT, ngay_dong_bh TEXT, ghi_chu TEXT,
+  so_bhxh TEXT, ngay_dong_bh TEXT, luong_bh INTEGER, ghi_chu TEXT,
   ca TEXT DEFAULT 'C0730',                 -- giờ vào ca: C0700 | C0715 | C0730
   -- tài khoản
   vai_tro TEXT DEFAULT 'nhan_vien',        -- giam_doc | nhan_su | ke_toan | quan_ly | nhan_vien
@@ -215,3 +215,26 @@ SELECT * FROM (VALUES
   ('Tay nghề', 'Đánh giá tay nghề sau 1 tháng', 30, 10),
   ('Tay nghề', 'Đánh giá kết thúc thử việc – đề xuất ký hợp đồng chính thức', 60, 11)
 ) WHERE NOT EXISTS (SELECT 1 FROM dao_tao_muc);
+-- Bảo hiểm xã hội: mức đóng hiện tại, biến động tăng/giảm, chế độ ốm đau – thai sản
+CREATE TABLE IF NOT EXISTS bh_bien_dong (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  nv_id INTEGER NOT NULL,
+  loai TEXT NOT NULL,       -- khoi_tao | tang | tang_lai | dieu_chinh | giam | giam_kl | giam_ts | giam_om
+  tu_thang TEXT NOT NULL,   -- YYYY-MM
+  muc_luong INTEGER, ly_do TEXT, ghi_chu TEXT,
+  trang_thai TEXT DEFAULT 'can_nop',   -- can_nop | da_nop
+  ngay_nop TEXT, nguoi_tao INTEGER, tao_luc TEXT DEFAULT (datetime('now','+7 hours'))
+);
+CREATE INDEX IF NOT EXISTS ix_bhbd_nv ON bh_bien_dong(nv_id);
+CREATE TABLE IF NOT EXISTS che_do (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  nv_id INTEGER NOT NULL,
+  loai TEXT NOT NULL,       -- om | con_om | thai_san | kham_thai | duong_suc
+  tu_ngay TEXT NOT NULL, den_ngay TEXT NOT NULL, so_ngay REAL,
+  seri TEXT, ngay_sinh_con TEXT, so_con INTEGER,
+  muc_luong INTEGER, tien_du_kien INTEGER,
+  dot TEXT,                 -- YYYY-MM đợt nộp
+  trang_thai TEXT DEFAULT 'cho_nop',   -- cho_nop | da_nop | da_nhan
+  ghi_chu TEXT, nguoi_tao INTEGER, tao_luc TEXT DEFAULT (datetime('now','+7 hours'))
+);
+CREATE INDEX IF NOT EXISTS ix_chedo_nv ON che_do(nv_id);

@@ -170,6 +170,8 @@ const TRANG = [
   { id: 'com-thang', ten: 'Bảng chấm cơm tháng', phan: 'hcns', nhom: 'Cơm', hien: () => co('com_xem'), ve: trangComThang },
   { id: 'luong', ten: 'Bảng lương', phan: 'hcns', nhom: 'Tiền lương', hien: () => co('luong_xem'), ve: trangLuong },
   { id: 'thac-mac', ten: 'Thắc mắc lương', phan: 'hcns', nhom: 'Tiền lương', hien: () => co('luong_xem'), ve: trangThacMac },
+  { id: 'bhxh', ten: 'Báo tăng / giảm BHXH', phan: 'hcns', nhom: 'Bảo hiểm xã hội', hien: () => co('ns_sua') || co('luong_sua'), ve: trangBHXH },
+  { id: 'che-do', ten: 'Chế độ ốm đau, thai sản', phan: 'hcns', nhom: 'Bảo hiểm xã hội', hien: () => co('ns_sua') || co('luong_sua'), ve: trangCheDo },
   { id: 'tai-khoan', ten: 'Tài khoản & phân quyền', phan: 'he-thong', nhom: '', hien: () => co('tk_sua'), ve: trangTaiKhoan },
   { id: 'cau-hinh', ten: 'Cài đặt', phan: 'he-thong', nhom: '', hien: () => co('cau_hinh'), ve: trangCauHinh },
   { id: 'nhat-ky', ten: 'Nhật ký thao tác', phan: 'he-thong', nhom: '', hien: () => TOI.vai_tro === 'giam_doc', ve: trangNhatKy },
@@ -928,6 +930,227 @@ async function trangDaoTao(el) {
   await tai();
 }
 const congNgayJS = (iso, n) => new Date(Date.parse(iso.slice(0, 10) + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+
+// =============== BẢO HIỂM XÃ HỘI ===============
+const LOAI_BD = { khoi_tao: 'Đang đóng (khởi tạo)', tang: 'Tăng mới', tang_lai: 'Đi làm lại', dieu_chinh: 'Điều chỉnh mức lương', giam: 'Giảm hẳn (nghỉ việc)', giam_kl: 'Nghỉ không lương', giam_ts: 'Nghỉ thai sản', giam_om: 'Nghỉ ốm' };
+const BD_DONG = ['khoi_tao', 'tang', 'tang_lai', 'dieu_chinh'];
+const cuoiThang = t => congNgayJS(new Date(Date.UTC(+t.slice(0, 4), +t.slice(5, 7), 1)).toISOString().slice(0, 10), -1);
+const thangSau = (t, n = 1) => new Date(Date.UTC(+t.slice(0, 4), +t.slice(5, 7) - 1 + n, 1)).toISOString().slice(0, 7);
+const thangVN2 = t => t ? t.slice(5) + '/' + t.slice(0, 4) : '';
+async function trangBHXH(el) {
+  el.innerHTML = `<h1>Báo tăng / giảm BHXH</h1><div class="hang khong-in" style="margin-bottom:12px">${oThang('th', thangNay())}
+    <button class="nut" id="xuat">Xuất file báo tăng/giảm (Excel)</button><button class="nut" id="khoi">Lấy danh sách đang đóng từ bảng lương</button>${co('cau_hinh') ? '<button class="nut" id="ts">Thông số</button>' : ''}</div><div id="kq"><div class="mo">Đang tải…</div></div>`;
+  let d;
+  const ve = () => {
+    const t = d.thang, het = cuoiThang(t), dau = t + '-01';
+    const bdNV = new Map(); for (const b of d.bd) (bdNV.get(b.nv_id) || bdNV.set(b.nv_id, []).get(b.nv_id)).push(b);
+    const cuoi = id => (bdNV.get(id) || []).filter(b => b.tu_thang <= t).at(-1);
+    const thamGia = n => { const c = cuoi(n.id); return !!c && BD_DONG.includes(c.loai); };
+    const hdNV = new Map(); for (const h of d.hd) (hdNV.get(h.nv_id) || hdNV.set(h.nv_id, []).get(h.nv_id)).push(h);
+    const nghiNV = new Map(); for (const x of d.nghi) { const o = nghiNV.get(x.nv_id) || {}; o[x.ma] = x.n; nghiNV.set(x.nv_id, o); }
+    const conLam = n => (!n.ngay_vao || n.ngay_vao <= het) && (!n.ngay_nghi || n.ngay_nghi > dau);
+    const daLap = (id, loai) => (bdNV.get(id) || []).some(b => b.loai === loai && b.tu_thang >= thangSau(t, -2));
+    const goi = [];
+    for (const n of d.nv) {
+      const tg = thamGia(n), c = cuoi(n.id), hdM = (hdNV.get(n.id) || []).filter(h => h.tu_ngay <= het).at(-1), ng = nghiNV.get(n.id) || {};
+      if (!tg && conLam(n) && !(c && ['giam_kl', 'giam_ts', 'giam_om'].includes(c.loai)) && hdM && hdM.loai !== 'thu_viec' && (!hdM.den_ngay || ngayCach(hdM.tu_ngay, hdM.den_ngay) >= 29))
+        goi.push({ n, loai: 'tang', tu_thang: hdM.tu_ngay.slice(0, 7), muc: hdM.luong_cb || '', ly_do: `Hợp đồng ${LOAI_HD[hdM.loai].toLowerCase()} từ ${ngayVN(hdM.tu_ngay)}` });
+      if (tg && n.ngay_nghi && n.ngay_nghi <= het && !daLap(n.id, 'giam')) { const tn = n.ngay_nghi.slice(0, 7), dl = ngayLamViec(tn + '-01', congNgayJS(n.ngay_nghi, -1)); goi.push({ n, loai: 'giam', tu_thang: dl >= 14 ? thangSau(tn) : tn, ly_do: `Nghỉ việc ngày ${ngayVN(n.ngay_nghi)}` + (dl >= 14 ? ` (đã làm ${dl} ngày, đóng hết tháng ${thangVN2(tn)})` : '') }); }
+      const kl = (ng.KP || 0) + (ng.CP || 0) + (ng.BN || 0) + ((ng.KP2 || 0) + (ng.CP2 || 0)) / 2, om = ng.OM || 0;
+      if (tg && !n.ngay_nghi && kl >= 14 && !daLap(n.id, 'giam_kl')) goi.push({ n, loai: 'giam_kl', tu_thang: t, ly_do: `Nghỉ không lương ${kl} ngày làm việc trong tháng` });
+      if (tg && !n.ngay_nghi && om >= 14 && !daLap(n.id, 'giam_om')) goi.push({ n, loai: 'giam_om', tu_thang: t, ly_do: `Nghỉ ốm ${om} ngày làm việc trong tháng` });
+      const ts = d.ts.filter(x => x.nv_id === n.id && x.tu_ngay <= het && x.den_ngay >= dau).at(-1);
+      if (tg && ts && !daLap(n.id, 'giam_ts')) goi.push({ n, loai: 'giam_ts', tu_thang: ts.tu_ngay.slice(0, 7), ly_do: `Nghỉ thai sản ${ngayVN(ts.tu_ngay)} – ${ngayVN(ts.den_ngay)}` });
+      if (c && ['giam_kl', 'giam_om'].includes(c.loai) && c.tu_thang < t && conLam(n) && kl < 14 && om < 14) goi.push({ n, loai: 'tang_lai', tu_thang: thangSau(c.tu_thang), muc: n.luong_bh || '', ly_do: `Đã đi làm lại sau ${LOAI_BD[c.loai].toLowerCase()} tháng ${thangVN2(c.tu_thang)}` });
+      if (c && c.loai === 'giam_ts') { const tsx = d.ts.filter(x => x.nv_id === n.id).at(-1); if (tsx && tsx.den_ngay < het && conLam(n)) goi.push({ n, loai: 'tang_lai', tu_thang: congNgayJS(tsx.den_ngay, 1).slice(0, 7), muc: n.luong_bh || '', ly_do: `Hết thai sản ${ngayVN(tsx.den_ngay)}` }); }
+      if (tg && hdM?.luong_cb && n.luong_bh && hdM.luong_cb !== n.luong_bh && hdM.tu_ngay.slice(0, 7) > (c?.tu_thang || '')) goi.push({ n, loai: 'dieu_chinh', tu_thang: hdM.tu_ngay.slice(0, 7), muc: hdM.luong_cb, ly_do: `HĐ mới lương ${tien(hdM.luong_cb)} (đang đóng ${tien(n.luong_bh)})` });
+    }
+    // đối chiếu với bảng lương
+    const truNV = new Map(d.luong.map(x => [x.nv_id, x.tru_bhxh])), canh = [];
+    for (const n of d.nv) {
+      const tg = thamGia(n);
+      if (tg && conLam(n) && n.luong_bh && n.luong_bh < d.toi_thieu_vung) canh.push([n, `Mức đóng ${tien(n.luong_bh)} thấp hơn lương tối thiểu vùng ${tien(d.toi_thieu_vung)}`]);
+      if (!truNV.has(n.id)) continue;
+      const tru = truNV.get(n.id);
+      if (tru > 0 && !tg) canh.push([n, `Bảng lương ${thangVN2(d.thang_luong)} có trừ BHXH ${tien(tru)} nhưng chưa có trong danh sách tham gia`]);
+      else if (tg && !tru) canh.push([n, `Đang tham gia BHXH nhưng bảng lương ${thangVN2(d.thang_luong)} không trừ BHXH`]);
+      else if (tg && n.luong_bh && Math.abs(tru - n.luong_bh * 0.105) > 1000) canh.push([n, `Bảng lương trừ ${tien(tru)}, đúng ra 10,5% × ${tien(n.luong_bh)} = ${tien(n.luong_bh * 0.105)}`]);
+    }
+    const dsTG = d.nv.filter(n => thamGia(n) && conLam(n)), quy = dsTG.reduce((s, n) => s + (n.luong_bh || 0), 0);
+    const bdThang = d.bd.filter(b => b.loai !== 'khoi_tao' && (b.tu_thang === t || b.trang_thai === 'can_nop'));
+    const nvId = new Map(d.nv.map(n => [n.id, n]));
+    ve.bdThang = bdThang; ve.nvId = nvId;
+    const chuaDong = d.nv.filter(n => !thamGia(n) && conLam(n) && !(hdNV.get(n.id) || []).length && n.loai_ld !== 'thoi_vu' && n.ngay_vao && ngayCach(n.ngay_vao, het) > 60);
+    $('#kq').innerHTML = `<div class="luoi" style="margin-bottom:14px">
+      <div class="o-so"><div class="mo">Đang tham gia BHXH</div><div class="so-lon">${dsTG.length}</div><div class="mo">trên ${d.nv.filter(conLam).length} người đang làm</div></div>
+      <div class="o-so"><div class="mo">Quỹ lương đóng BHXH</div><div class="so-lon">${trieu(quy)}</div></div>
+      <div class="o-so"><div class="mo">Công ty đóng (21,5%)</div><div class="so-lon">${trieu(quy * 0.215)}</div><div class="mo">${tien(quy * 0.215)} đ</div></div>
+      <div class="o-so"><div class="mo">Người lao động đóng (10,5%)</div><div class="so-lon">${trieu(quy * 0.105)}</div><div class="mo">${tien(quy * 0.105)} đ · tổng 32%: ${trieu(quy * 0.32)}</div></div>
+      <div class="o-so"><div class="mo">Việc cần làm tháng ${thangVN2(t)}</div><div class="so-lon" style="color:${goi.length ? 'var(--do)' : 'var(--chinh)'}">${goi.length}</div><div class="mo">${bdThang.filter(b => b.trang_thai === 'can_nop').length} biến động chưa nộp</div></div></div>
+    ${!d.bd.length ? `<div class="the" style="background:var(--vang-nhat);margin-bottom:14px"><b>Chưa có danh sách đang đóng BHXH.</b> Bấm <b>"Lấy danh sách đang đóng từ bảng lương"</b> — app lấy những người có khoản "Trừ BHXH" trong bảng lương${d.thang_luong ? ' tháng ' + thangVN2(d.thang_luong) : ''}, mức đóng = số trừ ÷ 10,5%.</div>` : ''}
+    <h2>① Cần báo tháng ${thangVN2(t)} <span class="mo" style="font-weight:400;font-size:14px">(app tự phát hiện)</span></h2>
+    <div class="cuon"><table><tr><th>Mã</th><th>Họ tên</th><th>Bộ phận</th><th>Phương án</th><th>Từ tháng</th><th class="so">Mức đóng</th><th>Căn cứ</th><th>${goi.length ? '<button class="nut nho chinh" id="lap-het">Lập tất cả</button>' : ''}</th></tr>
+      ${goi.map((g, i) => `<tr><td>${esc(g.n.ma)}</td><td>${esc(g.n.ho_ten)}</td><td>${esc(g.n.bo_phan)}</td><td><span class="nhan ${g.loai.startsWith('giam') ? 'do' : 'xanh'}">${LOAI_BD[g.loai]}</span></td><td>${thangVN2(g.tu_thang)}</td><td class="so">${tien(g.muc)}</td><td style="font-size:13px">${esc(g.ly_do)}</td><td><button class="nut nho" data-goi="${i}">Lập</button></td></tr>`).join('')
+        || '<tr><td colspan="8" class="mo">Không có việc cần báo trong tháng này</td></tr>'}</table></div>
+    ${chuaDong.length ? `<details style="margin:8px 0 0"><summary class="mo" style="cursor:pointer">${chuaDong.length} người chính thức đã làm trên 2 tháng, chưa đóng BHXH và chưa có hợp đồng trong app — bấm để xem</summary>
+      <p class="mo" style="font-size:13px">Người có hợp đồng lao động từ 1 tháng trở lên thuộc diện bắt buộc đóng BHXH. Nhập hợp đồng ở mục <a href="#hop-dong">Hợp đồng lao động</a> là app sẽ nhắc báo tăng.</p>
+      <div style="font-size:13px">${chuaDong.map(n => `${esc(n.ma)} ${esc(n.ho_ten)} <span class="mo">(${esc(n.bo_phan)}, vào ${ngayVN(n.ngay_vao)})</span>`).join(' · ')}</div></details>` : ''}
+    <h2 style="margin-top:22px">② Biến động đã lập <span class="mo" style="font-weight:400;font-size:14px">(tháng ${thangVN2(t)} + các dòng chưa nộp)</span></h2>
+    <div class="hang" style="margin-bottom:8px"><button class="nut" id="da-nop">Đánh dấu đã nộp</button><button class="nut" id="chua-nop">Đánh dấu chưa nộp</button><span class="mo" style="font-size:13px">Tích chọn dòng rồi bấm. Nút "Xuất file" ở trên xuất các dòng đã chọn (không chọn = tất cả dòng chưa nộp).</span></div>
+    <div class="cuon"><table><tr><th><input type="checkbox" id="chon-het"></th><th>Mã</th><th>Họ tên</th><th>Mã số BHXH</th><th>Phương án</th><th>Từ tháng</th><th class="so">Mức đóng</th><th>Lý do</th><th>Tình trạng</th><th></th></tr>
+      ${bdThang.map(b => { const n = nvId.get(b.nv_id) || {}; return `<tr><td><input type="checkbox" data-chon="${b.id}"></td><td>${esc(n.ma)}</td><td>${esc(n.ho_ten)}</td><td>${n.so_bhxh ? esc(n.so_bhxh) : '<span class="nhan vang">chưa có</span>'}</td><td>${LOAI_BD[b.loai]}</td><td>${thangVN2(b.tu_thang)}</td><td class="so">${tien(b.muc_luong)}</td><td style="font-size:13px">${esc(b.ly_do || '')}</td>
+        <td>${b.trang_thai === 'da_nop' ? `<span class="nhan xanh">Đã nộp ${ngayVN(b.ngay_nop)}</span>` : '<span class="nhan vang">Chưa nộp</span>'}</td><td><button class="nut nho" data-sua="${b.id}">Sửa</button></td></tr>`; }).join('') || '<tr><td colspan="10" class="mo">Chưa có</td></tr>'}</table></div>
+    <h2 style="margin-top:22px">③ Đối chiếu với bảng lương${d.thang_luong ? ' tháng ' + thangVN2(d.thang_luong) : ''}</h2>
+    ${canh.length ? `<div class="cuon"><table><tr><th>Mã</th><th>Họ tên</th><th>Bộ phận</th><th>Cảnh báo</th></tr>${canh.map(([n, s]) => `<tr><td>${esc(n.ma)}</td><td>${esc(n.ho_ten)}</td><td>${esc(n.bo_phan)}</td><td style="font-size:13px">${esc(s)}</td></tr>`).join('')}</table></div>` : `<p class="mo">${d.thang_luong ? 'Khớp — không có chênh lệch.' : 'Chưa có bảng lương để đối chiếu.'}</p>`}
+    <details style="margin-top:22px"><summary style="cursor:pointer;font-weight:600">④ Danh sách đang tham gia (${dsTG.length} người) — bấm để mở, nhập mã số BHXH</summary>
+      <div class="cuon" style="margin-top:8px"><table><tr><th>Mã</th><th>Họ tên</th><th>Bộ phận</th><th>Mã số BHXH</th><th class="so">Mức đóng</th><th class="so">NLĐ 10,5%</th><th class="so">Công ty 21,5%</th><th>Từ</th></tr>
+      ${dsTG.map(n => `<tr><td>${esc(n.ma)}</td><td>${esc(n.ho_ten)}</td><td>${esc(n.bo_phan)}</td><td><input data-so="${n.id}" value="${esc(n.so_bhxh || '')}" placeholder="10 số" style="width:120px"></td><td class="so">${tien(n.luong_bh)}</td><td class="so">${tien((n.luong_bh || 0) * 0.105)}</td><td class="so">${tien((n.luong_bh || 0) * 0.215)}</td><td>${thangVN2((bdNV.get(n.id) || [])[0]?.tu_thang)}</td></tr>`).join('')}</table></div></details>`;
+    $('#kq').querySelectorAll('[data-goi]').forEach(b => b.onclick = () => formBD(goi[+b.dataset.goi]));
+    $('#lap-het') && ($('#lap-het').onclick = thu_(async () => {
+      const thieu = goi.filter(g => ['tang', 'dieu_chinh'].includes(g.loai) && !g.muc); if (thieu.length) throw new Error(`${thieu.length} dòng chưa có mức đóng — bấm "Lập" từng dòng để nhập`);
+      for (const g of goi) await api('bhxh', { nv_id: g.n.id, loai: g.loai, tu_thang: g.tu_thang, muc_luong: g.muc, ly_do: g.ly_do });
+      bao(`Đã lập ${goi.length} biến động`); await tai(); }));
+    $('#kq').querySelectorAll('[data-sua]').forEach(b => b.onclick = () => { const x = d.bd.find(y => y.id === +b.dataset.sua); formBD({ n: nvId.get(x.nv_id), loai: x.loai, tu_thang: x.tu_thang, muc: x.muc_luong, ly_do: x.ly_do, ghi_chu: x.ghi_chu, id: x.id }); });
+    $('#chon-het').onchange = e => $('#kq').querySelectorAll('[data-chon]').forEach(c => c.checked = e.target.checked);
+    const chon = () => [...$('#kq').querySelectorAll('[data-chon]:checked')].map(c => +c.dataset.chon);
+    $('#da-nop').onclick = thu_(async () => { await api('bhxh/nop', { ids: chon(), da_nop: true }); bao('Đã cập nhật'); await tai(); });
+    $('#chua-nop').onclick = thu_(async () => { await api('bhxh/nop', { ids: chon(), da_nop: false }); bao('Đã cập nhật'); await tai(); });
+    $('#kq').querySelectorAll('[data-so]').forEach(i => i.onchange = thu_(async () => { await api('bhxh', { nv_id: +i.dataset.so, so_bhxh: i.value }); bao('Đã lưu mã số BHXH'); const n = nvId.get(+i.dataset.so); if (n) n.so_bhxh = i.value; }));
+    ve.chon = chon;
+  };
+  const tai = async () => { d = await api('bhxh?thang=' + $('#th').value); ve(); };
+  const formBD = g => hop(`<h2>${g.id ? 'Sửa' : 'Lập'} biến động BHXH — ${esc(g.n.ho_ten)}</h2><form id="f" class="form">
+      <label class="o">Phương án<select name="loai">${Object.entries(LOAI_BD).map(([k, t]) => `<option value="${k}" ${g.loai === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label class="o">Từ tháng<input type="month" name="tu_thang" value="${g.tu_thang}"></label>
+      <label class="o">Mức lương đóng BHXH (đồng)<input type="number" name="muc_luong" value="${g.muc ?? ''}"></label>
+      <label class="o">Lý do / căn cứ<input name="ly_do" value="${esc(g.ly_do || '')}"></label>
+      <label class="o">Ghi chú<input name="ghi_chu" value="${esc(g.ghi_chu || '')}"></label></form>
+      <p class="mo" style="font-size:13px">Mức đóng thấp nhất = lương tối thiểu vùng (${tien(d.toi_thieu_vung)}đ). Nghỉ không lương hoặc nghỉ ốm từ 14 ngày làm việc trở lên trong tháng thì tháng đó không đóng.</p>
+      <div class="hang"><button class="nut chinh" id="luu">Lưu</button>${g.id ? '<button class="nut do" id="xoa">Xoá</button>' : ''}<button class="nut" data-dong>Huỷ</button></div>`, p => {
+    p.querySelector('#luu').onclick = thu_(async () => { await api('bhxh', { ...Object.fromEntries(new FormData(p.querySelector('#f'))), nv_id: g.n.id, id: g.id }); bao('Đã lưu'); p.remove(); await tai(); });
+    p.querySelector('#xoa') && (p.querySelector('#xoa').onclick = thu_(async () => { if (!confirm('Xoá dòng này?')) return; await api('bhxh', { id: g.id, xoa: 1 }); p.remove(); await tai(); }));
+  });
+  $('#xuat').onclick = () => {
+    const ids = ve.chon(), ds = ids.length ? ve.bdThang.filter(b => ids.includes(b.id)) : ve.bdThang.filter(b => b.trang_thai === 'can_nop');
+    if (!ds.length) return bao('Không có dòng nào để xuất', true);
+    xuatExcel(`bao-tang-giam-bhxh-${d.thang}.xlsx`, [['DANH SÁCH LAO ĐỘNG THAM GIA BHXH, BHYT, BHTN (báo tăng/giảm) — tháng ' + thangVN2(d.thang)], [CTY], [],
+      ['STT', 'Họ và tên', 'Mã số BHXH', 'Ngày sinh', 'Giới tính', 'Số CCCD', 'Chức vụ, chức danh nghề', 'Mức lương đóng', 'Từ tháng', 'Phương án', 'Lý do / ghi chú'],
+      ...ds.map((b, i) => { const n = ve.nvId.get(b.nv_id) || {}; return [i + 1, n.ho_ten, n.so_bhxh || '', ngayVN(n.ngay_sinh), n.gioi_tinh || '', n.cccd || '', n.chuc_vu || ('Công nhân ' + (n.bo_phan || '')), b.muc_luong || '', thangVN2(b.tu_thang), LOAI_BD[b.loai], [b.ly_do, b.ghi_chu].filter(Boolean).join('; ')]; })]);
+  };
+  $('#khoi').onclick = thu_(async () => {
+    if (!d.thang_luong) throw new Error('Chưa có bảng lương nào để lấy');
+    if (!confirm(`Lấy những người có "Trừ BHXH" trong bảng lương tháng ${thangVN2(d.thang_luong)} làm danh sách đang đóng? (Người đã có trong danh sách sẽ không bị đổi)`)) return;
+    const r = await api('bhxh/khoi-tao', { thang: d.thang_luong }); bao(`Đã thêm ${r.so} người`); await tai();
+  });
+  $('#ts') && ($('#ts').onclick = () => hop(`<h2>Thông số BHXH</h2><form id="f" class="form">
+      <label class="o">Lương tối thiểu vùng (đồng/tháng)<input type="number" name="luong_toi_thieu_vung" value="${d.toi_thieu_vung}"></label>
+      <label class="o">Lương cơ sở (đồng/tháng)<input type="number" name="luong_co_so" value="${d.luong_co_so}"></label></form>
+      <p class="mo" style="font-size:13px">⚠️ Hai mức này Nhà nước điều chỉnh theo từng thời kỳ. Kiểm tra mức đang áp dụng cho vùng của nhà máy và sửa lại cho đúng.</p>
+      <div class="hang"><button class="nut chinh" id="luu">Lưu</button><button class="nut" data-dong>Huỷ</button></div>`, p => {
+    p.querySelector('#luu').onclick = thu_(async () => { const f = Object.fromEntries(new FormData(p.querySelector('#f'))); await api('cau-hinh', { luong_toi_thieu_vung: +f.luong_toi_thieu_vung, luong_co_so: +f.luong_co_so }); bao('Đã lưu'); p.remove(); await tai(); });
+  }));
+  $('#th').onchange = thu_(tai);
+  await tai();
+}
+
+// ----- chế độ ốm đau, thai sản -----
+const LOAI_CD = { om: 'Ốm đau (bản thân)', con_om: 'Con ốm', thai_san: 'Thai sản – sinh con', kham_thai: 'Khám thai', duong_suc: 'Dưỡng sức sau ốm/thai sản' };
+const TT_CD = { cho_nop: ['Chờ nộp', 'vang'], da_nop: ['Đã nộp', 'xanh'], da_nhan: ['Đã nhận tiền', 'xanh'] };
+const ngayLamViec = (a, b) => { let n = 0; for (let g = a; g <= b; g = congNgayJS(g, 1)) if (thu(g) !== 'CN') n++; return n; };
+function tienCheDo(loai, muc, soNgay, lcs, soCon) {
+  muc = +muc || 0; soNgay = +soNgay || 0;
+  if (loai === 'om' || loai === 'con_om') return Math.round(muc / 24 * soNgay * 0.75);
+  if (loai === 'kham_thai') return Math.round(muc / 24 * soNgay);
+  if (loai === 'thai_san') return Math.round(muc * soNgay / 30 + 2 * lcs * (+soCon || 1));
+  if (loai === 'duong_suc') return Math.round(0.3 * lcs * soNgay);
+  return 0;
+}
+async function trangCheDo(el) {
+  const namNay = +thangNay().slice(0, 4);
+  el.innerHTML = `<h1>Chế độ ốm đau, thai sản</h1><div class="hang khong-in" style="margin-bottom:12px"><select id="nam">${[0, 1, 2].map(i => `<option>${namNay - i}</option>`).join('')}</select>
+    <select id="tt"><option value="">Mọi tình trạng</option>${Object.entries(TT_CD).map(([k, [t]]) => `<option value="${k}">${t}</option>`).join('')}</select>
+    <button class="nut chinh" id="moi">+ Lập hồ sơ</button><button class="nut" id="xuat">Xuất danh sách đề nghị (Excel)</button></div><div id="kq"><div class="mo">Đang tải…</div></div>`;
+  let d;
+  const ve = () => {
+    const tt = $('#tt').value, ds = d.rows.filter(r => !tt || r.trang_thai === tt), nvId = new Map(d.nv.map(n => [n.id, n]));
+    const phu = (id, g) => d.rows.some(r => r.nv_id === id && ['om', 'con_om'].includes(r.loai) && r.tu_ngay <= g && r.den_ngay >= g);
+    const omNV = new Map(); for (const x of d.om) if (!phu(x.nv_id, x.ngay)) (omNV.get(x.nv_id) || omNV.set(x.nv_id, []).get(x.nv_id)).push(x.ngay);
+    const dungNam = new Map(); for (const r of d.rows) if (r.loai === 'om' && r.tu_ngay.startsWith(d.nam)) dungNam.set(r.nv_id, (dungNam.get(r.nv_id) || 0) + (r.so_ngay || 0));
+    const toiDa = n => { const nam = n.ngay_dong_bh ? ngayCach(n.ngay_dong_bh, d.hom_nay) / 365 : 0; return nam >= 30 ? 60 : nam >= 15 ? 40 : 30; };
+    const dangTS = d.rows.filter(r => r.loai === 'thai_san' && r.tu_ngay <= d.hom_nay && r.den_ngay >= d.hom_nay);
+    const choNhan = d.rows.filter(r => r.trang_thai !== 'da_nhan').reduce((s, r) => s + (r.tien_du_kien || 0), 0);
+    ve.ds = ds;
+    $('#kq').innerHTML = `<div class="luoi" style="margin-bottom:14px">
+      <div class="o-so"><div class="mo">Hồ sơ năm ${d.nam}</div><div class="so-lon">${d.rows.length}</div><div class="mo">${d.rows.filter(r => r.trang_thai === 'cho_nop').length} chờ nộp</div></div>
+      <div class="o-so"><div class="mo">Ngày ốm đã lập hồ sơ</div><div class="so-lon">${[...dungNam.values()].reduce((s, x) => s + x, 0)}</div></div>
+      <div class="o-so"><div class="mo">Tiền BHXH chưa nhận (dự kiến)</div><div class="so-lon">${trieu(choNhan)}</div><div class="mo">${tien(choNhan)} đ</div></div>
+      <div class="o-so"><div class="mo">Đang nghỉ thai sản</div><div class="so-lon">${dangTS.length}</div><div class="mo">${dangTS.map(r => `${esc(r.ho_ten)} → đi làm ${ngayVN(congNgayJS(r.den_ngay, 1))}`).join('<br>')}</div></div></div>
+    ${omNV.size ? `<div class="the" style="background:var(--vang-nhat);margin-bottom:14px"><b>Ngày ốm (OM) trong chấm công chưa lập hồ sơ:</b>
+      <div style="margin-top:6px">${[...omNV].map(([id, ng]) => { const n = nvId.get(id) || {}; return `<div class="hang" style="gap:8px;margin:4px 0"><span>${esc(n.ma)} ${esc(n.ho_ten)}: ${ng.length} ngày (${ng.map(g => g.slice(8) + '/' + g.slice(5, 7)).join(', ')})</span><button class="nut nho" data-om="${id}">Lập hồ sơ</button></div>`; }).join('')}</div>
+      <p class="mo" style="font-size:13px;margin:6px 0 0">Cần giấy chứng nhận nghỉ việc hưởng BHXH (hoặc giấy ra viện) của cơ sở khám chữa bệnh mới được hưởng.</p></div>` : ''}
+    <div class="cuon"><table><tr><th><input type="checkbox" id="chon-het"></th><th>Mã</th><th>Họ tên</th><th>Chế độ</th><th>Từ – đến</th><th class="so">Số ngày</th><th>Seri giấy</th><th class="so">Tiền dự kiến</th><th>Đợt</th><th>Tình trạng</th><th></th></tr>
+      ${ds.map(r => { const n = nvId.get(r.nv_id) || {}, vuot = r.loai === 'om' && (dungNam.get(r.nv_id) || 0) > toiDa(n);
+        return `<tr><td><input type="checkbox" data-chon="${r.id}"></td><td>${esc(r.ma)}</td><td>${esc(r.ho_ten)}</td><td>${LOAI_CD[r.loai]}${vuot ? ` <span class="nhan do">vượt ${toiDa(n)} ngày/năm</span>` : ''}</td>
+        <td>${ngayVN(r.tu_ngay)} – ${ngayVN(r.den_ngay)}</td><td class="so">${so(r.so_ngay)}</td><td>${esc(r.seri || '')}</td><td class="so">${tien(r.tien_du_kien)}</td><td>${thangVN2(r.dot)}</td>
+        <td><span class="nhan ${TT_CD[r.trang_thai][1]}">${TT_CD[r.trang_thai][0]}</span></td><td><button class="nut nho" data-sua="${r.id}">Sửa</button></td></tr>`; }).join('') || '<tr><td colspan="11" class="mo">Chưa có hồ sơ</td></tr>'}</table></div>
+    <div class="hang" style="margin-top:8px">${Object.entries(TT_CD).map(([k, [t]]) => `<button class="nut nho" data-tt="${k}">→ ${t}</button>`).join('')}<span class="mo" style="font-size:13px">Tích chọn rồi bấm để đổi tình trạng</span></div>
+    <p class="mo" style="font-size:13px">Cách tính tiền dự kiến (sửa được trong từng hồ sơ): ốm đau, con ốm = 75% × mức đóng ÷ 24 × số ngày · khám thai = 100% × mức đóng ÷ 24 × số ngày ·
+      sinh con = 100% × mức đóng × số tháng nghỉ + trợ cấp một lần 2 × lương cơ sở mỗi con · dưỡng sức = 30% × lương cơ sở × số ngày. Ốm đau tối đa 30 ngày/năm (đóng dưới 15 năm), 40 ngày (15–30 năm), 60 ngày (từ 30 năm);
+      làm nghề nặng nhọc, độc hại được thêm ngày. ⚠️ Tính theo Luật BHXH 2024 (hiệu lực 01/7/2025). Số tiền chính thức do cơ quan BHXH duyệt.</p>`;
+    $('#kq').querySelectorAll('[data-sua]').forEach(b => b.onclick = () => form(d.rows.find(r => r.id === +b.dataset.sua)));
+    $('#kq').querySelectorAll('[data-om]').forEach(b => b.onclick = () => { const id = +b.dataset.om, ng = omNV.get(id); form({ nv_id: id, loai: 'om', tu_ngay: ng[0], den_ngay: ng.at(-1), so_ngay: ng.length, moi: true }); });
+    $('#chon-het').onchange = e => $('#kq').querySelectorAll('[data-chon]').forEach(c => c.checked = e.target.checked);
+    $('#kq').querySelectorAll('[data-tt]').forEach(b => b.onclick = thu_(async () => { const ids = [...$('#kq').querySelectorAll('[data-chon]:checked')].map(c => +c.dataset.chon); await api('che-do', { ids, trang_thai: b.dataset.tt }); bao('Đã cập nhật'); await tai(); }));
+  };
+  const tai = async () => { d = await api('che-do?nam=' + $('#nam').value); ve(); };
+  const form = (r = {}) => {
+    const nvId = new Map(d.nv.map(n => [n.id, n]));
+    hop(`<h2>${r.id ? 'Sửa hồ sơ' : 'Lập hồ sơ'} chế độ BHXH</h2><form id="f" class="form">
+      <label class="o">Nhân viên<select name="nv_id" ${r.id ? 'disabled' : ''}><option value="">— chọn —</option>${d.nv.map(n => `<option value="${n.id}" ${r.nv_id === n.id ? 'selected' : ''}>${esc(n.ma + ' – ' + n.ho_ten)}${n.luong_bh ? '' : ' (chưa có mức đóng)'}</option>`).join('')}</select></label>
+      <label class="o">Chế độ<select name="loai">${Object.entries(LOAI_CD).map(([k, t]) => `<option value="${k}" ${(r.loai || 'om') === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label class="o">Từ ngày<input type="date" name="tu_ngay" value="${r.tu_ngay || ''}"></label>
+      <label class="o">Đến ngày<input type="date" name="den_ngay" value="${r.den_ngay || ''}"><span class="hang" style="gap:4px;margin-top:4px" id="ts6"><button type="button" class="nut nho">+ 6 tháng (sinh con)</button></span></label>
+      <label class="o">Số ngày hưởng<input type="number" step="0.5" name="so_ngay" value="${r.so_ngay ?? ''}"></label>
+      <label class="o">Seri giấy chứng nhận / giấy ra viện<input name="seri" value="${esc(r.seri || '')}"></label>
+      <label class="o" id="o-sinh">Ngày sinh con<input type="date" name="ngay_sinh_con" value="${r.ngay_sinh_con || ''}"></label>
+      <label class="o" id="o-con">Số con<input type="number" name="so_con" value="${r.so_con || 1}"></label>
+      <label class="o">Mức lương đóng BHXH (bình quân)<input type="number" name="muc_luong" value="${r.muc_luong ?? ''}"></label>
+      <label class="o">Tiền dự kiến (tự tính, sửa được)<input type="number" name="tien_du_kien" value="${r.tien_du_kien ?? ''}"></label>
+      <label class="o">Đợt nộp (tháng)<input type="month" name="dot" value="${r.dot || ''}"></label>
+      <label class="o">Ghi chú<input name="ghi_chu" value="${esc(r.ghi_chu || '')}"></label></form>
+      <p class="mo" style="font-size:13px" id="nhac"></p>
+      <div class="hang"><button class="nut chinh" id="luu">Lưu</button>${r.id ? '<button class="nut do" id="xoa">Xoá</button>' : ''}<button class="nut" data-dong>Huỷ</button></div>`, p => {
+      const f = p.querySelector('#f'), nhac = p.querySelector('#nhac');
+      const tinh = tuDong => {
+        const l = f.loai.value, ts = l === 'thai_san';
+        p.querySelector('#o-sinh').style.display = p.querySelector('#o-con').style.display = p.querySelector('#ts6').style.display = ts ? '' : 'none';
+        const n = nvId.get(+f.nv_id.value);
+        if (tuDong && n && !f.muc_luong.value && n.luong_bh) f.muc_luong.value = n.luong_bh;
+        if (tuDong === 'ngay' && f.tu_ngay.value && f.den_ngay.value && f.den_ngay.value >= f.tu_ngay.value) f.so_ngay.value = ts ? ngayCach(f.tu_ngay.value, f.den_ngay.value) + 1 : ngayLamViec(f.tu_ngay.value, f.den_ngay.value);
+        if (tuDong && f.den_ngay.value && !f.dot.value) f.dot.value = f.den_ngay.value.slice(0, 7);
+        if (tuDong) f.tien_du_kien.value = tienCheDo(l, f.muc_luong.value, f.so_ngay.value, d.luong_co_so, f.so_con.value) || '';
+        nhac.textContent = ts ? 'Sinh con: nghỉ 6 tháng (sinh đôi trở lên thêm 1 tháng mỗi con). Cần giấy khai sinh hoặc trích lục khai sinh của con. Trong thời gian nghỉ phải báo giảm BHXH (app tự nhắc ở trang Báo tăng/giảm).'
+          : l === 'om' ? 'Ốm đau: tính ngày làm việc, không tính Chủ nhật, lễ, Tết. Cần giấy chứng nhận nghỉ việc hưởng BHXH hoặc giấy ra viện.' : l === 'con_om' ? 'Con dưới 7 tuổi ốm: tối đa 20 ngày/năm (con dưới 3 tuổi), 15 ngày/năm (con 3–7 tuổi).' : '';
+      };
+      ['loai', 'tu_ngay', 'den_ngay'].forEach(k => f[k].addEventListener('change', () => tinh('ngay')));
+      ['nv_id', 'so_ngay', 'muc_luong', 'so_con'].forEach(k => f[k].addEventListener('change', () => tinh(true)));
+      p.querySelector('#ts6 button').onclick = () => { if (f.tu_ngay.value) { const x = new Date(f.tu_ngay.value + 'T00:00:00Z'); x.setUTCMonth(x.getUTCMonth() + 6); x.setUTCDate(x.getUTCDate() - 1); f.den_ngay.value = x.toISOString().slice(0, 10); tinh('ngay'); } };
+      tinh(r.id ? false : true);
+      p.querySelector('#luu').onclick = thu_(async () => { const v = Object.fromEntries(new FormData(f)); if (r.id) { v.id = r.id; v.nv_id = r.nv_id; } if (!v.nv_id) throw new Error('Chọn nhân viên'); await api('che-do', v); bao('Đã lưu'); p.remove(); await tai(); });
+      p.querySelector('#xoa') && (p.querySelector('#xoa').onclick = thu_(async () => { if (!confirm('Xoá hồ sơ này?')) return; await api('che-do', { id: r.id, xoa: 1 }); p.remove(); await tai(); }));
+    });
+  };
+  $('#moi').onclick = () => form();
+  $('#xuat').onclick = () => {
+    const ids = [...$('#kq').querySelectorAll('[data-chon]:checked')].map(c => +c.dataset.chon), ds = ids.length ? ve.ds.filter(r => ids.includes(r.id)) : ve.ds.filter(r => r.trang_thai === 'cho_nop');
+    if (!ds.length) return bao('Không có hồ sơ để xuất', true);
+    xuatExcel(`de-nghi-che-do-bhxh-${d.nam}.xlsx`, [['DANH SÁCH ĐỀ NGHỊ GIẢI QUYẾT HƯỞNG CHẾ ĐỘ ỐM ĐAU, THAI SẢN, DƯỠNG SỨC'], [CTY], [],
+      ['STT', 'Họ và tên', 'Mã số BHXH', 'Số CCCD', 'Chế độ', 'Từ ngày', 'Đến ngày', 'Số ngày', 'Seri giấy CN / ra viện', 'Ngày sinh con', 'Số con', 'Mức lương đóng', 'Tiền dự kiến', 'Đợt', 'Ghi chú'],
+      ...ds.map((r, i) => [i + 1, r.ho_ten, r.so_bhxh || '', r.cccd || '', LOAI_CD[r.loai], ngayVN(r.tu_ngay), ngayVN(r.den_ngay), r.so_ngay, r.seri || '', ngayVN(r.ngay_sinh_con), r.so_con || '', r.muc_luong || '', r.tien_du_kien || '', thangVN2(r.dot), r.ghi_chu || ''])]);
+  };
+  $('#nam').onchange = $('#tt').onchange = thu_(tai);
+  await tai();
+}
 
 // ----- tài khoản & phân quyền -----
 const VAI_MO = {
