@@ -160,6 +160,8 @@ const TRANG = [
   { id: 'gui-tb', ten: 'Gửi thông báo', phan: 'hcns', nhom: 'Điều hành hằng ngày', hien: () => co('tb_gui'), ve: trangGuiTB },
   { id: 'qr-app', ten: 'Mã QR vào app', phan: 'hcns', nhom: 'Điều hành hằng ngày', hien: () => co('cong_xem'), ve: el => { el.innerHTML = '<h1>Mã QR vào app</h1><p class="mo">Cho công nhân quét để mở app. Phiếu kích hoạt riêng từng người: mục Tài khoản & phân quyền.</p>'; hienQR(); } },
   { id: 'nhan-vien', ten: 'Hồ sơ nhân viên', phan: 'hcns', nhom: 'Nhân sự & chấm công', hien: () => co('ns_xem'), ve: trangNhanVien },
+  { id: 'hop-dong', ten: 'Hợp đồng lao động', phan: 'hcns', nhom: 'Nhân sự & chấm công', hien: () => co('ns_xem'), ve: trangHopDong },
+  { id: 'dao-tao', ten: 'Đào tạo người mới', phan: 'hcns', nhom: 'Nhân sự & chấm công', hien: () => co('ns_xem'), ve: trangDaoTao },
   { id: 'bang-cong', ten: 'Bảng chấm công', phan: 'hcns', nhom: 'Nhân sự & chấm công', hien: () => co('cong_xem'), ve: trangBangCong },
   { id: 'kiosk', ten: 'Kết nối máy chấm công', phan: 'hcns', nhom: 'Nhân sự & chấm công', hien: () => co('kiosk'), ve: trangKiosk },
   { id: 'luot', ten: 'Lượt quẹt & ảnh', phan: 'hcns', nhom: 'Nhân sự & chấm công', hien: () => co('cong_xem'), ve: trangLuot },
@@ -577,6 +579,250 @@ function suaNV(nv, xong) {
     q('#go') && (q('#go').onclick = thu_(() => guiTK({ go_may: true })));
   });
 }
+// ----- in ra cửa sổ riêng (hợp đồng, phiếu đào tạo) -----
+function inCuaSo(tieuDe, than) {
+  const w = open('', '_blank'); if (!w) throw new Error('Trình duyệt chặn cửa sổ in — cho phép popup rồi thử lại');
+  w.document.write(`<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>${esc(tieuDe)}</title><style>
+    @page{size:A4;margin:18mm 18mm 16mm 22mm} body{font-family:"Times New Roman",serif;font-size:13pt;line-height:1.5;color:#000;margin:0}
+    .giua{text-align:center} h1{font-size:15pt;text-align:center;margin:14px 0 2px} p{margin:4px 0} .dieu{font-weight:bold;margin-top:10px}
+    table{border-collapse:collapse;width:100%} td,th{border:1px solid #000;padding:5px 6px;vertical-align:top;font-size:12pt} .ky td{border:0;text-align:center;width:50%;padding-top:14px}
+    .k td{border:0;padding:1px 4px}.dong{border-bottom:1px dotted #000;display:inline-block;min-width:180px}
+    @media screen{body{max-width:800px;margin:20px auto;padding:0 20px}}</style></head><body>${than}<script>setTimeout(()=>print(),300)<\/script></body></html>`);
+  w.document.close();
+}
+// đọc số tiền bằng chữ
+function docSo(n) {
+  n = Math.round(+n || 0); if (!n) return 'Không đồng';
+  const cs = ['không', 'một', 'hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy', 'tám', 'chín'];
+  const ba = (x, du) => { const tr = Math.floor(x / 100), ch = Math.floor(x % 100 / 10), dv = x % 10, r = [];
+    if (du || tr) r.push(cs[tr] + ' trăm');
+    if (ch > 1) r.push(cs[ch] + ' mươi'); else if (ch === 1) r.push('mười'); else if (dv && (du || tr)) r.push('lẻ');
+    if (dv) r.push(dv === 1 && ch > 1 ? 'mốt' : dv === 5 && ch ? 'lăm' : dv === 4 && ch > 1 ? 'tư' : cs[dv]);
+    return r.join(' '); };
+  const dv = ['', ' nghìn', ' triệu', ' tỷ'], nhom = []; let x = n; while (x) { nhom.push(x % 1000); x = Math.floor(x / 1000); }
+  const r = []; for (let i = nhom.length - 1; i >= 0; i--) if (nhom[i]) r.push(ba(nhom[i], i < nhom.length - 1) + dv[i % 4] + (i >= 4 && i % 4 === 0 ? ' tỷ' : ''));
+  const s = r.join(' ').trim(); return s[0].toUpperCase() + s.slice(1) + ' đồng';
+}
+const themThang = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
+const ngayCach = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+
+// ----- HỢP ĐỒNG LAO ĐỘNG -----
+const LOAI_HD = { thu_viec: 'Thử việc', xac_dinh: 'Xác định thời hạn', khong_xac_dinh: 'Không xác định thời hạn' };
+function tinhTrangHD(h, nay) {
+  if (!h) return { ma: 'chua_co', ten: 'Chưa có HĐ', lop: 'do' };
+  if (h.cham_dut && h.cham_dut <= nay) return { ma: 'het', ten: 'Đã chấm dứt', lop: 'do' };
+  if (h.tu_ngay > nay) return { ma: 'sap_hl', ten: 'Chưa hiệu lực', lop: 'xanh' };
+  if (!h.den_ngay) return { ma: 'hl', ten: 'Đang hiệu lực', lop: 'xanh' };
+  const con = ngayCach(nay, h.den_ngay);
+  if (con < 0) return { ma: 'het', ten: `Hết hạn ${-con} ngày`, lop: 'do', con };
+  if (con <= 30) return { ma: 'sap_het', ten: `Còn ${con} ngày`, lop: 'vang', con };
+  return { ma: 'hl', ten: `Còn ${con} ngày`, lop: 'xanh', con };
+}
+async function trangHopDong(el) {
+  el.innerHTML = `<h1>Hợp đồng lao động</h1><div class="hang khong-in" style="margin-bottom:12px"><input id="tim" placeholder="Tìm mã, tên…">${await oBoPhan('bp')}
+    <select id="loc"><option value="">Tất cả</option><option value="sap_het">Sắp hết hạn (≤ 30 ngày)</option><option value="het">Đã hết hạn / chấm dứt</option><option value="chua_co">Chưa có hợp đồng</option><option value="thu_viec">Đang thử việc</option></select>
+    <button class="nut" id="xuat">Xuất Excel</button>${co('ns_sua') ? '<button class="nut" id="cty">Thông tin công ty trên HĐ</button>' : ''}</div><div id="kq"></div>`;
+  let d;
+  const ve = () => {
+    const nay = d.hom_nay, moiNhat = new Map();
+    for (const h of d.hd) if (!moiNhat.has(h.nv_id)) moiNhat.set(h.nv_id, h);
+    const tim = $('#tim').value.trim().toLowerCase(), bp = $('#bp').value, loc = $('#loc').value;
+    const dong = d.nv.map(n => ({ n, h: moiNhat.get(n.id), t: tinhTrangHD(moiNhat.get(n.id), nay) }));
+    const dem = { hl: 0, sap_het: 0, het: 0, chua_co: 0 }; for (const x of dong) dem[x.t.ma === 'sap_hl' ? 'hl' : x.t.ma]++;
+    const ds = dong.filter(({ n, h, t }) => (!tim || (n.ma + ' ' + n.ho_ten).toLowerCase().includes(tim)) && (!bp || n.bo_phan === bp)
+      && (!loc || (loc === 'thu_viec' ? h?.loai === 'thu_viec' && t.ma !== 'het' : t.ma === loc)));
+    ds.sort((a, b) => (a.t.ma === 'het' ? -2 : a.t.ma === 'sap_het' ? -1 : 0) - (b.t.ma === 'het' ? -2 : b.t.ma === 'sap_het' ? -1 : 0) || (a.t.con ?? 1e9) - (b.t.con ?? 1e9));
+    ve.ds = ds;
+    $('#kq').innerHTML = `<div class="luoi" style="margin-bottom:14px">
+      <div class="o-so"><div class="mo">Đang hiệu lực</div><div class="so-lon" style="color:var(--chinh)">${dem.hl}</div></div>
+      <div class="o-so" data-loc="sap_het" style="cursor:pointer"><div class="mo">Sắp hết hạn (≤ 30 ngày)</div><div class="so-lon" style="color:var(--vang)">${dem.sap_het}</div></div>
+      <div class="o-so" data-loc="het" style="cursor:pointer"><div class="mo">Đã hết hạn / chấm dứt</div><div class="so-lon" style="color:var(--do)">${dem.het}</div></div>
+      <div class="o-so" data-loc="chua_co" style="cursor:pointer"><div class="mo">Chưa có hợp đồng</div><div class="so-lon">${dem.chua_co}</div></div></div>
+     <div class="cuon"><table><tr><th>Mã</th><th>Họ tên</th><th>Bộ phận</th><th>Loại HĐ</th><th>Số HĐ</th><th>Từ ngày</th><th>Đến ngày</th><th>Tình trạng</th><th></th></tr>
+     ${ds.map(({ n, h, t }) => `<tr><td>${esc(n.ma)}</td><td><a href="#" data-nv="${n.id}">${esc(n.ho_ten)}</a></td><td>${esc(n.bo_phan)}</td>
+       <td>${h ? LOAI_HD[h.loai] : ''}</td><td>${esc(h?.so_hd || '')}</td><td>${ngayVN(h?.tu_ngay)}</td><td>${h ? (h.den_ngay ? ngayVN(h.den_ngay) : 'Không thời hạn') : ''}</td>
+       <td><span class="nhan ${t.lop}">${t.ten}</span></td><td><button class="nut nho" data-nv="${n.id}">${h ? 'Xem' : co('ns_sua') ? '+ Ký HĐ' : 'Xem'}</button></td></tr>`).join('') || '<tr><td colspan="9" class="mo">Không có nhân viên phù hợp</td></tr>'}</table></div>`;
+    $('#kq').querySelectorAll('[data-loc]').forEach(o => o.onclick = () => { $('#loc').value = o.dataset.loc; ve(); });
+    $('#kq').querySelectorAll('[data-nv]').forEach(o => o.onclick = e => { e.preventDefault(); moHD(d.nv.find(n => n.id === +o.dataset.nv)); });
+  };
+  const tai = async () => { d = await api('hop-dong'); ve(); };
+  const moHD = nv => {
+    const ds = d.hd.filter(h => h.nv_id === nv.id), nay = d.hom_nay, sua = co('ns_sua');
+    const soXD = ds.filter(h => h.loai === 'xac_dinh').length;
+    const p = hop(`<h2>${esc(nv.ma + ' – ' + nv.ho_ten)}</h2><p class="mo" style="margin-top:0">${esc(nv.bo_phan)}${nv.chuc_vu ? ' · ' + esc(nv.chuc_vu) : ''} · vào làm ${ngayVN(nv.ngay_vao)}</p>
+      ${soXD >= 2 ? `<div class="the" style="background:var(--vang-nhat);margin-bottom:10px">Đã ký ${soXD} hợp đồng xác định thời hạn. Theo Bộ luật Lao động 2019 (Điều 20), nếu tiếp tục làm việc thì lần tới phải ký <b>hợp đồng không xác định thời hạn</b>.</div>` : ''}
+      <div class="cuon"><table><tr><th>Số HĐ</th><th>Loại</th><th>Từ</th><th>Đến</th>${d.xem_luong ? '<th class="so">Lương CB</th>' : ''}<th>Tình trạng</th><th></th></tr>
+      ${ds.map(h => { const t = tinhTrangHD(h, nay); return `<tr><td>${esc(h.so_hd || '')}</td><td>${LOAI_HD[h.loai]}</td><td>${ngayVN(h.tu_ngay)}</td><td>${h.den_ngay ? ngayVN(h.den_ngay) : '—'}</td>${d.xem_luong ? `<td class="so">${tien(h.luong_cb)}</td>` : ''}
+        <td><span class="nhan ${t.lop}">${t.ten}</span></td><td style="white-space:nowrap">${sua ? `<button class="nut nho" data-in="${h.id}">In</button> <button class="nut nho" data-sua="${h.id}">Sửa</button>` : ''}</td></tr>`; }).join('') || `<tr><td colspan="7" class="mo">Chưa có hợp đồng nào</td></tr>`}</table></div>
+      <div class="hang" style="margin-top:14px">${sua ? '<button class="nut chinh" id="moi">+ Ký hợp đồng mới</button>' : ''}<button class="nut" data-dong>Đóng</button></div>`, dd => {
+      dd.querySelector('#moi') && (dd.querySelector('#moi').onclick = () => { dd.remove(); formHD(nv, null, ds[0]); });
+      dd.querySelectorAll('[data-sua]').forEach(b => b.onclick = () => { dd.remove(); formHD(nv, ds.find(h => h.id === +b.dataset.sua)); });
+      dd.querySelectorAll('[data-in]').forEach(b => b.onclick = thu_(() => inHopDong(+b.dataset.in)));
+    });
+  };
+  const formHD = (nv, h, truoc) => {
+    // gợi ý hợp đồng kế tiếp
+    let goi = { loai: 'thu_viec', tu_ngay: nv.ngay_vao || homNay() };
+    if (truoc) {
+      const tiep = truoc.den_ngay ? new Date(Date.parse(truoc.den_ngay) + 864e5).toISOString().slice(0, 10) : homNay();
+      const soXD = d.hd.filter(x => x.nv_id === nv.id && x.loai === 'xac_dinh').length;
+      goi = { loai: soXD >= 2 ? 'khong_xac_dinh' : 'xac_dinh', tu_ngay: tiep, luong_cb: truoc.luong_cb, phu_cap: truoc.phu_cap, cong_viec: truoc.cong_viec };
+      if (goi.loai === 'xac_dinh') goi.den_ngay = themThang(tiep, 12);
+    } else goi.den_ngay = themThang(goi.tu_ngay, 2);
+    const v = h || { ...goi, ngay_ky: goi.tu_ngay, cong_viec: goi.cong_viec || nv.chuc_vu || ('Công nhân ' + (nv.bo_phan || '')) };
+    hop(`<h2>${h ? 'Sửa hợp đồng' : 'Ký hợp đồng mới'} — ${esc(nv.ho_ten)}</h2><form id="f" class="form">
+      <label class="o">Loại hợp đồng<select name="loai">${Object.entries(LOAI_HD).map(([k, t]) => `<option value="${k}" ${v.loai === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label class="o">Số hợp đồng<input name="so_hd" value="${esc(v.so_hd || '')}" placeholder="Để trống: tự đánh số"></label>
+      <label class="o">Ngày ký<input type="date" name="ngay_ky" value="${v.ngay_ky || ''}"></label>
+      <label class="o">Từ ngày<input type="date" name="tu_ngay" value="${v.tu_ngay || ''}"></label>
+      <label class="o" id="o-den">Đến ngày<input type="date" name="den_ngay" value="${v.den_ngay || ''}">
+        <span class="hang" style="gap:4px;margin-top:4px">${[1, 2, 6, 12, 24, 36].map(t => `<button type="button" class="nut nho" data-th="${t}">${t} th</button>`).join('')}</span></label>
+      <label class="o">Công việc / chức danh<input name="cong_viec" value="${esc(v.cong_viec || '')}"></label>
+      ${d.xem_luong ? `<label class="o">Lương cơ bản (đồng/tháng)<input name="luong_cb" type="number" value="${v.luong_cb ?? ''}"></label>
+      <label class="o">Phụ cấp (ghi rõ từng khoản)<input name="phu_cap" value="${esc(v.phu_cap || '')}" placeholder="vd: Độc hại 1.200.000; Tay nghề 400.000"></label>` : ''}
+      <label class="o">Ghi chú<input name="ghi_chu" value="${esc(v.ghi_chu || '')}"></label>
+      ${h ? `<label class="o">Chấm dứt trước hạn ngày<input type="date" name="cham_dut" value="${v.cham_dut || ''}"></label>` : ''}</form>
+      <p class="mo" id="nhac" style="font-size:13px"></p>
+      <div class="hang" style="margin-top:12px"><button class="nut chinh" id="luu">Lưu</button>${h ? '<button class="nut do" id="xoa">Xoá</button>' : ''}<button class="nut" data-dong>Huỷ</button></div>`, p => {
+      const f = p.querySelector('#f'), loai = f.loai, nhac = p.querySelector('#nhac');
+      const cap = () => { p.querySelector('#o-den').style.display = loai.value === 'khong_xac_dinh' ? 'none' : '';
+        nhac.textContent = loai.value === 'thu_viec' ? 'Thử việc: tối đa 60 ngày (cần trình độ cao đẳng trở lên), 30 ngày (trung cấp, kỹ thuật), 6 ngày làm việc (công việc khác). Lương thử việc ít nhất 85% lương chính thức.'
+          : loai.value === 'xac_dinh' ? 'Hợp đồng xác định thời hạn: tối đa 36 tháng, chỉ được ký thêm 1 lần; sau đó phải ký không xác định thời hạn.' : ''; };
+      loai.onchange = cap; cap();
+      p.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { if (f.tu_ngay.value) f.den_ngay.value = themThang(f.tu_ngay.value, +b.dataset.th); });
+      p.querySelector('#luu').onclick = thu_(async () => { const x = Object.fromEntries(new FormData(f)); if (h) x.id = h.id; else x.nv_id = nv.id;
+        const r = await api('hop-dong', x); bao(r.so_hd ? 'Đã lưu — số HĐ ' + r.so_hd : 'Đã lưu'); p.remove(); await tai(); });
+      p.querySelector('#xoa') && (p.querySelector('#xoa').onclick = thu_(async () => { if (!confirm('Xoá hợp đồng này?')) return; await api('hop-dong', { id: h.id, xoa: 1 }); bao('Đã xoá'); p.remove(); await tai(); }));
+    });
+  };
+  $('#cty') && ($('#cty').onclick = thu_(async () => {
+    const c = await api('hop-dong/cty');
+    const T = [['ten', 'Tên công ty'], ['dia_chi', 'Địa chỉ'], ['mst', 'Mã số thuế'], ['dien_thoai', 'Điện thoại'], ['dai_dien', 'Người đại diện ký HĐ'], ['chuc_vu', 'Chức vụ người đại diện'],
+      ['gio_lam', 'Thời giờ làm việc (in trong HĐ)'], ['tra_luong', 'Hình thức & thời hạn trả lương']];
+    hop(`<h2>Thông tin công ty in trên hợp đồng</h2><form id="f" class="form">${T.map(([k, t]) => `<label class="o">${t}<input name="${k}" value="${esc(c[k] || '')}"></label>`).join('')}</form>
+      <p class="mo" style="font-size:13px">Để trống "Thời giờ làm việc" và "Trả lương" thì hợp đồng in câu mặc định.</p>
+      <div class="hang"><button class="nut chinh" id="luu">Lưu</button><button class="nut" data-dong>Huỷ</button></div>`, p => {
+      p.querySelector('#luu').onclick = thu_(async () => { await api('hop-dong/cty', Object.fromEntries(new FormData(p.querySelector('#f')))); bao('Đã lưu'); p.remove(); });
+    });
+  }));
+  $('#xuat').onclick = () => xuatExcel('hop-dong-lao-dong.xlsx', [['Mã', 'Họ tên', 'Bộ phận', 'Loại HĐ', 'Số HĐ', 'Từ ngày', 'Đến ngày', 'Tình trạng'],
+    ...ve.ds.map(({ n, h, t }) => [n.ma, n.ho_ten, n.bo_phan, h ? LOAI_HD[h.loai] : '', h?.so_hd || '', ngayVN(h?.tu_ngay), h ? (h.den_ngay ? ngayVN(h.den_ngay) : 'Không thời hạn') : '', t.ten])]);
+  $('#tim').oninput = $('#bp').onchange = $('#loc').onchange = () => ve();
+  await tai();
+}
+async function inHopDong(id) {
+  const { hd: h, nv: n, cty: c } = await api('hop-dong/in?id=' + id);
+  const ch = s => s ? esc(s) : '<span class="dong"></span>', ngayDai = iso => iso ? `ngày ${iso.slice(8, 10)} tháng ${iso.slice(5, 7)} năm ${iso.slice(0, 4)}` : 'ngày …… tháng …… năm ……';
+  const tv = h.loai === 'thu_viec';
+  const than = `<table class="k"><tr><td class="giua" style="width:42%"><b>${ch(c.ten).toUpperCase()}</b><br>Số: ${ch(h.so_hd)}</td>
+      <td class="giua"><b>CỘNG HOÀ XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b><u>Độc lập – Tự do – Hạnh phúc</u></b><br><i>${ngayDai(h.ngay_ky)}</i></td></tr></table>
+    <h1>${tv ? 'HỢP ĐỒNG THỬ VIỆC' : 'HỢP ĐỒNG LAO ĐỘNG'}</h1><p class="giua"><i>Căn cứ Bộ luật Lao động số 45/2019/QH14 và các văn bản hướng dẫn thi hành</i></p>
+    <p><b>Bên A (Người sử dụng lao động):</b> ${ch(c.ten)}</p>
+    <p>Địa chỉ: ${ch(c.dia_chi)}</p><p>Mã số thuế: ${ch(c.mst)} &nbsp; Điện thoại: ${ch(c.dien_thoai)}</p>
+    <p>Đại diện: ${ch(c.dai_dien)} &nbsp; Chức vụ: ${ch(c.chuc_vu)}</p>
+    <p style="margin-top:8px"><b>Bên B (Người lao động):</b> ${ch(n.ho_ten)} &nbsp; Giới tính: ${ch(n.gioi_tinh)}</p>
+    <p>Ngày sinh: ${ch(ngayVN(n.ngay_sinh))} &nbsp; Quốc tịch: ${ch(n.quoc_tich || 'Việt Nam')}</p>
+    <p>Số CCCD/Hộ chiếu: ${ch(n.cccd)} &nbsp; Cấp ngày: ${ch(ngayVN(n.cccd_ngay_cap))} &nbsp; Tại: ${ch(n.cccd_noi_cap)}</p>
+    <p>Nơi thường trú: ${ch(n.que_quan)}</p><p>Chỗ ở hiện tại: ${ch(n.tam_tru)} &nbsp; Điện thoại: ${ch(n.sdt)}</p>
+    <p>Hai bên thoả thuận ký kết hợp đồng với các điều khoản sau:</p>
+    <p class="dieu">Điều 1. Loại hợp đồng, thời hạn và công việc</p>
+    <p>– Loại hợp đồng: <b>${tv ? 'Thử việc' : 'Hợp đồng lao động ' + LOAI_HD[h.loai].toLowerCase()}</b>.</p>
+    <p>– Thời hạn: từ ${ngayDai(h.tu_ngay)}${h.den_ngay ? ` đến ${ngayDai(h.den_ngay)}` : ' (không xác định thời hạn)'}.</p>
+    <p>– Địa điểm làm việc: tại nhà máy ${ch(c.ten)}${c.dia_chi ? ', ' + esc(c.dia_chi) : ''}.</p>
+    <p>– Bộ phận: ${ch(n.bo_phan)}. Công việc / chức danh: ${ch(h.cong_viec || n.chuc_vu)}.</p>
+    <p class="dieu">Điều 2. Chế độ làm việc</p>
+    <p>– Thời giờ làm việc: ${c.gio_lam ? esc(c.gio_lam) : '08 giờ/ngày, 06 ngày/tuần theo ca được bố trí. Làm thêm giờ theo nhu cầu sản xuất khi người lao động đồng ý, không vượt giới hạn pháp luật cho phép'}.</p>
+    <p>– Được cấp phát dụng cụ làm việc và trang bị bảo hộ lao động theo yêu cầu công việc.</p>
+    <p class="dieu">Điều 3. Quyền lợi của người lao động</p>
+    <p>– Mức lương${tv ? ' thử việc' : ' cơ bản'}: ${h.luong_cb ? `<b>${tien(h.luong_cb)} đồng/tháng</b> (${docSo(h.luong_cb)})` : '<span class="dong"></span> đồng/tháng'}.</p>
+    <p>– Phụ cấp: ${h.phu_cap ? esc(h.phu_cap) : 'theo quy chế lương và phụ cấp của công ty'}. Thưởng chuyên cần, hỗ trợ cơm, thâm niên theo quy chế công ty.</p>
+    <p>– Tiền làm thêm giờ: ngày thường ít nhất 150%, ngày nghỉ hằng tuần ít nhất 200%, ngày lễ, Tết ít nhất 300% đơn giá tiền lương.</p>
+    <p>– Hình thức và thời hạn trả lương: ${c.tra_luong ? esc(c.tra_luong) : 'tiền mặt hoặc chuyển khoản, theo quy chế trả lương của công ty'}.</p>
+    ${tv ? '' : '<p>– Được tham gia bảo hiểm xã hội, bảo hiểm y tế, bảo hiểm thất nghiệp theo quy định của pháp luật.</p><p>– Nghỉ hằng năm 12 ngày/năm (làm đủ 12 tháng), nghỉ lễ, Tết và việc riêng theo Bộ luật Lao động.</p>'}
+    <p class="dieu">Điều 4. Nghĩa vụ của người lao động</p>
+    <p>– Hoàn thành công việc được giao; chấp hành nội quy lao động, an toàn vệ sinh lao động và phòng cháy chữa cháy.</p>
+    <p>– Bảo quản tài sản, giữ bí mật sản xuất kinh doanh của công ty; bồi thường thiệt hại do lỗi của mình gây ra theo quy định.</p>
+    <p class="dieu">Điều 5. Nghĩa vụ của người sử dụng lao động</p>
+    <p>– Bảo đảm việc làm, điều kiện làm việc an toàn; trả lương đầy đủ, đúng hạn; thực hiện các chế độ theo hợp đồng, thoả ước lao động tập thể và nội quy lao động.</p>
+    ${tv ? '<p>– Kết thúc thời gian thử việc, thông báo kết quả cho người lao động. Nếu đạt yêu cầu, hai bên giao kết hợp đồng lao động.</p>' : ''}
+    <p class="dieu">Điều 6. Điều khoản thi hành</p>
+    <p>– Những vấn đề không ghi trong hợp đồng này thực hiện theo nội quy công ty và pháp luật lao động.${h.ghi_chu ? ' ' + esc(h.ghi_chu) : ''}</p>
+    <p>– Hợp đồng lập thành 02 bản có giá trị như nhau, mỗi bên giữ 01 bản, có hiệu lực từ ${ngayDai(h.tu_ngay)}.</p>
+    <table class="ky"><tr><td><b>NGƯỜI LAO ĐỘNG</b><br><i>(Ký, ghi rõ họ tên)</i><br><br><br><br><br>${esc(n.ho_ten)}</td>
+      <td><b>NGƯỜI SỬ DỤNG LAO ĐỘNG</b><br><i>(Ký, ghi rõ họ tên, đóng dấu)</i><br><br><br><br><br>${esc(c.dai_dien || '')}</td></tr></table>`;
+  inCuaSo('Hợp đồng ' + (h.so_hd || '') + ' – ' + n.ho_ten, than);
+}
+
+// ----- ĐÀO TẠO NGƯỜI MỚI -----
+async function trangDaoTao(el) {
+  el.innerHTML = `<h1>Đào tạo người mới</h1><div class="hang khong-in" style="margin-bottom:12px">
+    <select id="so"><option value="30">Vào làm trong 30 ngày</option><option value="60">Trong 60 ngày</option><option value="90" selected>Trong 90 ngày</option><option value="180">Trong 6 tháng</option><option value="365">Trong 1 năm</option></select>
+    ${await oBoPhan('bp')}<select id="loc"><option value="">Tất cả</option><option value="dang">Chưa hoàn thành</option><option value="tre">Có việc quá hạn</option><option value="xong">Đã hoàn thành</option></select>
+    <span id="nut-muc"></span></div><div id="kq"></div>`;
+  let d;
+  const cuaNV = (n) => d.muc.filter(m => !m.bo_phan || m.bo_phan === n.bo_phan);
+  const tinh = n => {
+    const ds = cuaNV(n), xong = new Map(d.xong.filter(x => x.nv_id === n.id).map(x => [x.muc_id, x]));
+    const tre = ds.filter(m => !xong.has(m.id) && ngayCach(n.ngay_vao, d.hom_nay) > m.han_ngay).length;
+    const so = ds.filter(m => xong.has(m.id)).length;
+    return { ds, xong, tre, so, tong: ds.length };
+  };
+  const ve = () => {
+    const bp = $('#bp').value, loc = $('#loc').value;
+    const dong = d.nv.filter(n => !bp || n.bo_phan === bp).map(n => ({ n, t: tinh(n) }));
+    const dem = { tong: dong.length, xong: dong.filter(x => x.t.tong && x.t.so === x.t.tong).length, tre: dong.filter(x => x.t.tre).length };
+    const ds = dong.filter(({ t }) => !loc || (loc === 'xong' ? t.so === t.tong : loc === 'tre' ? t.tre : t.so < t.tong));
+    $('#kq').innerHTML = `<div class="luoi" style="margin-bottom:14px">
+      <div class="o-so"><div class="mo">Người mới</div><div class="so-lon">${dem.tong}</div></div>
+      <div class="o-so"><div class="mo">Đã hoàn thành</div><div class="so-lon" style="color:var(--chinh)">${dem.xong}</div></div>
+      <div class="o-so"><div class="mo">Đang đào tạo</div><div class="so-lon">${dem.tong - dem.xong}</div></div>
+      <div class="o-so"><div class="mo">Có việc quá hạn</div><div class="so-lon" style="color:var(--do)">${dem.tre}</div></div></div>
+     <div class="cuon"><table><tr><th>Mã</th><th>Họ tên</th><th>Bộ phận</th><th>Ngày vào</th><th style="min-width:180px">Tiến độ</th><th>Quá hạn</th><th></th></tr>
+     ${ds.map(({ n, t }) => { const pt = t.tong ? Math.round(t.so / t.tong * 100) : 0; return `<tr><td>${esc(n.ma)}</td><td><a href="#" data-nv="${n.id}">${esc(n.ho_ten)}</a></td><td>${esc(n.bo_phan)}</td>
+       <td>${ngayVN(n.ngay_vao)} <span class="mo">(${ngayCach(n.ngay_vao, d.hom_nay)} ngày)</span></td>
+       <td><div class="dt-tien"><div class="dt-ray"><span style="width:${pt}%"></span></div><b>${t.so}/${t.tong}</b></div></td>
+       <td>${t.tre ? `<span class="nhan do">${t.tre} việc</span>` : t.so === t.tong ? '<span class="nhan xanh">Hoàn thành</span>' : ''}</td><td><button class="nut nho" data-nv="${n.id}">Mở</button></td></tr>`; }).join('')
+       || '<tr><td colspan="7" class="mo">Không có người mới trong khoảng thời gian này (theo ngày vào làm trong hồ sơ)</td></tr>'}</table></div>`;
+    $('#kq').querySelectorAll('[data-nv]').forEach(o => o.onclick = e => { e.preventDefault(); moNV(d.nv.find(n => n.id === +o.dataset.nv)); });
+  };
+  const tai = async () => { d = await api('dao-tao?so_ngay=' + $('#so').value); $('#nut-muc').innerHTML = d.sua_muc ? '<button class="nut" id="muc">Danh mục đào tạo</button>' : ''; $('#muc') && ($('#muc').onclick = moMuc); ve(); };
+  const moNV = n => {
+    const t = tinh(n), nhom = [...new Set(t.ds.map(m => m.nhom))];
+    hop(`<h2>${esc(n.ma + ' – ' + n.ho_ten)}</h2><p class="mo" style="margin-top:0">${esc(n.bo_phan)} · vào làm ${ngayVN(n.ngay_vao)} (${ngayCach(n.ngay_vao, d.hom_nay)} ngày) · đã xong ${t.so}/${t.tong}</p>
+      ${nhom.map(g => `<h3 style="margin:12px 0 6px">${esc(g)}</h3>${t.ds.filter(m => m.nhom === g).map(m => { const x = t.xong.get(m.id), han = congNgayJS(n.ngay_vao, m.han_ngay), tre = !x && han < d.hom_nay;
+        return `<label class="dt-muc ${x ? 'xong' : ''}"><input type="checkbox" data-muc="${m.id}" ${x ? 'checked' : ''} ${d.sua ? '' : 'disabled'}><span><b>${esc(m.ten)}</b><br>
+          <span class="mo">Hạn ${ngayVN(han)}${x ? ` · xong ${ngayVN(x.xong_luc)} – ${esc(x.nguoi || '')}` : ''}</span>${tre ? ' <span class="nhan do">Quá hạn</span>' : ''}</span></label>`; }).join('')}`).join('') || '<p class="mo">Chưa có danh mục đào tạo.</p>'}
+      <div class="hang" style="margin-top:14px"><button class="nut" id="in">In phiếu đào tạo</button><button class="nut" data-dong>Đóng</button></div>`, p => {
+      p.querySelectorAll('[data-muc]').forEach(c => c.onchange = thu_(async () => { await api('dao-tao', { nv_id: n.id, muc_id: +c.dataset.muc, xong: c.checked }); d = await api('dao-tao?so_ngay=' + $('#so').value); ve(); p.remove(); moNV(n); }));
+      p.querySelector('#in').onclick = thu_(() => inDaoTao(n, t));
+    });
+  };
+  const inDaoTao = (n, t) => {
+    inCuaSo('Phiếu đào tạo – ' + n.ho_ten, `<p><b>${esc(CTY).toUpperCase()}</b></p><h1>PHIẾU THEO DÕI ĐÀO TẠO NGƯỜI MỚI</h1>
+      <p>Họ tên: <b>${esc(n.ho_ten)}</b> &nbsp; Mã NV: ${esc(n.ma)} &nbsp; Bộ phận: ${esc(n.bo_phan)} &nbsp; Ngày vào làm: ${ngayVN(n.ngay_vao)}</p>
+      <table style="margin-top:10px"><tr><th>STT</th><th>Nội dung</th><th>Hạn</th><th>Ngày hoàn thành</th><th>Người hướng dẫn ký</th><th>Người lao động ký</th></tr>
+      ${t.ds.map((m, i) => { const x = t.xong.get(m.id); return `<tr><td>${i + 1}</td><td>${esc(m.nhom)}: ${esc(m.ten)}</td><td>${ngayVN(congNgayJS(n.ngay_vao, m.han_ngay))}</td><td>${x ? ngayVN(x.xong_luc) : ''}</td><td style="min-width:90px"></td><td style="min-width:90px"></td></tr>`; }).join('')}</table>
+      <table class="ky"><tr><td><b>NGƯỜI LAO ĐỘNG</b></td><td><b>TỔ TRƯỞNG / PHỤ TRÁCH</b></td></tr></table>`);
+  };
+  const moMuc = () => {
+    const p = hop(`<h2>Danh mục đào tạo người mới</h2><p class="mo" style="margin-top:0">Hạn = số ngày kể từ ngày vào làm. Bộ phận để trống = áp cho mọi người.</p>
+      <div class="cuon"><table><tr><th>Nhóm</th><th>Nội dung</th><th class="so">Hạn (ngày)</th><th>Chỉ bộ phận</th><th></th></tr>
+      ${d.muc.map(m => `<tr data-id="${m.id}"><td><input name="nhom" value="${esc(m.nhom)}" style="width:110px"></td><td><input name="ten" value="${esc(m.ten)}" style="width:100%;min-width:260px"></td>
+        <td><input name="han_ngay" type="number" value="${m.han_ngay}" style="width:70px"></td><td><input name="bo_phan" value="${esc(m.bo_phan || '')}" style="width:120px"></td>
+        <td style="white-space:nowrap"><button class="nut nho" data-luu>Lưu</button> <button class="nut nho do" data-xoa>Bỏ</button></td></tr>`).join('')}
+      <tr data-id=""><td><input name="nhom" placeholder="vd: Tay nghề" style="width:110px"></td><td><input name="ten" placeholder="Nội dung mới…" style="width:100%;min-width:260px"></td>
+        <td><input name="han_ngay" type="number" value="7" style="width:70px"></td><td><input name="bo_phan" placeholder="(tất cả)" style="width:120px"></td><td><button class="nut nho chinh" data-luu>+ Thêm</button></td></tr></table></div>
+      <div class="hang" style="margin-top:12px"><button class="nut" data-dong>Đóng</button></div>`, p => {
+      const gom = tr => Object.fromEntries([...tr.querySelectorAll('input')].map(i => [i.name, i.value]));
+      p.querySelectorAll('[data-luu]').forEach(b => b.onclick = thu_(async () => { const tr = b.closest('tr'); await api('dao-tao/muc', { id: +tr.dataset.id || undefined, ...gom(tr) }); bao('Đã lưu'); p.remove(); await tai(); moMuc(); }));
+      p.querySelectorAll('[data-xoa]').forEach(b => b.onclick = thu_(async () => { if (!confirm('Bỏ nội dung này khỏi danh mục?')) return; await api('dao-tao/muc', { id: +b.closest('tr').dataset.id, xoa: 1 }); p.remove(); await tai(); moMuc(); }));
+    });
+  };
+  $('#so').onchange = thu_(tai); $('#bp').onchange = $('#loc').onchange = () => ve();
+  await tai();
+}
+const congNgayJS = (iso, n) => new Date(Date.parse(iso.slice(0, 10) + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+
 // ----- tài khoản & phân quyền -----
 const VAI_MO = {
   giam_doc: ['Toàn quyền', 'Mọi việc · giao vai trò Nhân sự/Kế toán · duyệt & phát hành phiếu lương · xem nhật ký thao tác'],

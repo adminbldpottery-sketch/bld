@@ -24,6 +24,7 @@ const NV_COT = ['ma', 'ho_ten', 'bo_phan', 'to_nhom', 'cong_ty', 'chuc_vu', 'quo
 // thông báo gửi tới tôi: chưa thu hồi, gửi toàn công ty hoặc có bộ phận của tôi (tham số: bo_phan)
 const TB_CHO_TOI = `t.thu_hoi=0 and (t.gui_cho is null or exists (select 1 from json_each(t.gui_cho) j where j.value = ?))`;
 const tbNhan = gc => { const bp = json(gc, []); return bp.length ? `bo_phan in (${bp.map(() => '?').join(',')})` : '1'; };
+const thongTinCty = async () => { const c = await cauHinh('hd_cty', {}); return { ...c, ten: c.ten || await cauHinh('ten_cong_ty', '') }; };
 const conLam = ngay => `(ngay_nghi is null or ngay_nghi = '' or ngay_nghi > '${ngay}')`;
 const gonNV = u => ({ id: u.id, ma: u.ma, ho_ten: u.ho_ten, bo_phan: u.bo_phan, chuc_vu: u.chuc_vu, vai_tro: u.vai_tro, ten_vai_tro: VAI_TRO[u.vai_tro]?.ten,
   quyen: dsQuyen(u), quyen_them: json(u.quyen_them, []), pham_vi: json(u.pham_vi, []), cho_cham_dt: u.cho_cham_dt, cham_ngoai: u.cham_ngoai, mon_mac_dinh: u.mon_mac_dinh });
@@ -338,6 +339,82 @@ async function xuLy(req, env, url) {
   }
 
   // ===== QUẢN TRỊ =====
+  // ---- hợp đồng lao động ----
+  if (dd === '/api/hop-dong' && m === 'GET') {
+    chan(toi, 'ns_xem');
+    const l = locBoPhan(toi, 'n.bo_phan'), xemLuong = coQuyen(toi, 'luong_xem');
+    const nvId = +q.get('nv_id') || 0, conN = conLam(homNay()).replaceAll('ngay_nghi', 'n.ngay_nghi');
+    const rows = await all(`select h.*, n.ma, n.ho_ten, n.bo_phan, n.chuc_vu, n.ngay_vao, n.loai_ld from hop_dong h join nhan_vien n on n.id=h.nv_id
+      where ${nvId ? 'h.nv_id=?' : conN}${l.sql} order by h.tu_ngay desc, h.id desc`, ...(nvId ? [nvId] : []), ...l.p);
+    const nv = nvId ? [] : await all(`select id, ma, ho_ten, bo_phan, chuc_vu, ngay_vao, loai_ld from nhan_vien n where ${conN}${l.sql} order by bo_phan, ma`, ...l.p);
+    return { hom_nay: homNay(), xem_luong: xemLuong, hd: rows.map(r => xemLuong ? r : { ...r, luong_cb: null, phu_cap: null }), nv };
+  }
+  if (dd === '/api/hop-dong' && m === 'POST') {
+    chan(toi, 'ns_sua');
+    if (body.xoa) { await run('delete from hop_dong where id=?', +body.id); await ghiNhatKy(toi.id, 'xoa_hd', { id: body.id }); return { ok: true }; }
+    const LOAI = ['thu_viec', 'xac_dinh', 'khong_xac_dinh'], ngay = s => /^\d{4}-\d\d-\d\d$/.test(s || '') ? s : null;
+    const v = { loai: body.loai, tu_ngay: ngay(body.tu_ngay), den_ngay: body.loai === 'khong_xac_dinh' ? null : ngay(body.den_ngay), ngay_ky: ngay(body.ngay_ky),
+      cham_dut: ngay(body.cham_dut), so_hd: String(body.so_hd || '').trim().slice(0, 60) || null, cong_viec: String(body.cong_viec || '').slice(0, 300) || null,
+      ghi_chu: String(body.ghi_chu || '').slice(0, 1000) || null };
+    if (!LOAI.includes(v.loai)) throw sai('Chọn loại hợp đồng');
+    if (!v.tu_ngay) throw sai('Cần ngày bắt đầu');
+    if (v.loai !== 'khong_xac_dinh' && !v.den_ngay) throw sai('Hợp đồng có thời hạn cần ngày kết thúc');
+    if (v.den_ngay && v.den_ngay < v.tu_ngay) throw sai('Ngày kết thúc trước ngày bắt đầu');
+    if (coQuyen(toi, 'luong_xem')) { v.luong_cb = body.luong_cb === '' || body.luong_cb == null ? null : Math.round(+body.luong_cb) || null; v.phu_cap = String(body.phu_cap || '').slice(0, 500) || null; }
+    if (body.id) {
+      const k = Object.keys(v);
+      await run(`update hop_dong set ${k.map(x => x + '=?').join(',')} where id=?`, ...k.map(x => v[x]), +body.id);
+      await ghiNhatKy(toi.id, 'sua_hd', { id: body.id, so_hd: v.so_hd, loai: v.loai, tu_ngay: v.tu_ngay, den_ngay: v.den_ngay });
+      return { ok: true, id: +body.id };
+    }
+    const nv = await one('select id from nhan_vien where id=?', +body.nv_id); if (!nv) throw sai('Không tìm thấy nhân viên');
+    if (!v.so_hd) { const n = (await one('select count(*) n from hop_dong where substr(tu_ngay,1,4)=?', v.tu_ngay.slice(0, 4))).n + 1; v.so_hd = `${String(n).padStart(3, '0')}/${v.tu_ngay.slice(0, 4)}/HĐLĐ-BLĐ`; }
+    const k = Object.keys(v);
+    const r = await run(`insert into hop_dong(nv_id, nguoi_tao, ${k.join(',')}) values(?, ?, ${k.map(() => '?').join(',')})`, nv.id, toi.id, ...k.map(x => v[x]));
+    await ghiNhatKy(toi.id, 'them_hd', { nv_id: nv.id, so_hd: v.so_hd, loai: v.loai });
+    return { ok: true, id: r.meta.last_row_id, so_hd: v.so_hd };
+  }
+  if (dd === '/api/hop-dong/in' && m === 'GET') {        // đủ thông tin để in hợp đồng
+    chan(toi, 'ns_sua');
+    const h = await one('select * from hop_dong where id=?', +q.get('id')); if (!h) throw sai('Không tìm thấy hợp đồng');
+    const nv = await one('select * from nhan_vien where id=?', h.nv_id); delete nv.mat_khau; delete nv.ma_kich_hoat;
+    if (!coQuyen(toi, 'luong_xem')) { h.luong_cb = null; h.phu_cap = null; }
+    return { hd: h, nv, cty: await thongTinCty() };
+  }
+  if (dd === '/api/hop-dong/cty' && m === 'GET') { chan(toi, 'ns_xem'); return thongTinCty(); }
+  if (dd === '/api/hop-dong/cty' && m === 'POST') {      // thông tin công ty in trên hợp đồng
+    chan(toi, 'ns_sua');
+    const v = {}; for (const k of ['ten', 'dia_chi', 'mst', 'dien_thoai', 'dai_dien', 'chuc_vu', 'gio_lam', 'tra_luong']) v[k] = String(body[k] || '').slice(0, 300);
+    await datCauHinh('hd_cty', v); return { ok: true };
+  }
+  // ---- đào tạo người mới ----
+  if (dd === '/api/dao-tao' && m === 'GET') {
+    chan(toi, 'ns_xem');
+    const l = locBoPhan(toi), so = Math.min(Math.max(+q.get('so_ngay') || 90, 7), 730), tu = congNgay(homNay(), -so);
+    const nv = await all(`select id, ma, ho_ten, bo_phan, chuc_vu, ngay_vao from nhan_vien where ${conLam(homNay())} and ngay_vao >= ?${l.sql} order by ngay_vao desc, ma`, tu, ...l.p);
+    const muc = await all('select * from dao_tao_muc where an=0 order by thu_tu, id');
+    const xong = nv.length ? await all(`select d.*, x.ho_ten nguoi from dao_tao d left join nhan_vien x on x.id=d.nguoi_xac_nhan where d.nv_id in (${nv.map(() => '?').join(',')})`, ...nv.map(x => x.id)) : [];
+    return { hom_nay: homNay(), nv, muc, xong, sua: coQuyen(toi, 'ns_sua') || toi.vai_tro === 'quan_ly', sua_muc: coQuyen(toi, 'ns_sua') };
+  }
+  if (dd === '/api/dao-tao' && m === 'POST') {           // đánh dấu xong / bỏ đánh dấu
+    chan(toi);
+    const nv = await one('select id, bo_phan from nhan_vien where id=?', +body.nv_id); if (!nv) throw sai('Không tìm thấy nhân viên');
+    if (!coQuyen(toi, 'ns_sua')) { if (toi.vai_tro !== 'quan_ly') throw cam('Bạn không có quyền làm việc này'); trongPhamVi(toi, nv.bo_phan); }
+    if (body.xong) await run(`insert into dao_tao(nv_id,muc_id,xong_luc,nguoi_xac_nhan,ghi_chu) values(?,?,?,?,?)
+      on conflict(nv_id,muc_id) do update set xong_luc=excluded.xong_luc, nguoi_xac_nhan=excluded.nguoi_xac_nhan, ghi_chu=excluded.ghi_chu`, nv.id, +body.muc_id, bayGio(), toi.id, String(body.ghi_chu || '').slice(0, 300) || null);
+    else await run('delete from dao_tao where nv_id=? and muc_id=?', nv.id, +body.muc_id);
+    return { ok: true };
+  }
+  if (dd === '/api/dao-tao/muc' && m === 'POST') {       // sửa danh mục đào tạo
+    chan(toi, 'ns_sua');
+    if (body.xoa) { await run('update dao_tao_muc set an=1 where id=?', +body.id); return { ok: true }; }
+    const ten = String(body.ten || '').trim().slice(0, 200), nhom = String(body.nhom || '').trim().slice(0, 50) || 'Khác';
+    if (!ten) throw sai('Cần tên nội dung đào tạo');
+    const han = Math.min(Math.max(Math.round(+body.han_ngay || 7), 1), 365), bp = String(body.bo_phan || '').trim() || null;
+    if (body.id) await run('update dao_tao_muc set ten=?, nhom=?, han_ngay=?, bo_phan=? where id=?', ten, nhom, han, bp, +body.id);
+    else await run('insert into dao_tao_muc(ten,nhom,han_ngay,bo_phan,thu_tu) values(?,?,?,?,(select coalesce(max(thu_tu),0)+1 from dao_tao_muc))', ten, nhom, han, bp);
+    return { ok: true };
+  }
   // ---- nhân viên ----
   if (dd === '/api/nhan-vien' && m === 'GET') {
     chan(toi, 'ns_xem');

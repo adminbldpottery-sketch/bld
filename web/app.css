@@ -183,3 +183,8 @@ a.tb-moi{display:block;text-decoration:none;color:inherit;border-left:4px solid 
 .bd-tip{position:fixed;display:none;z-index:50;background:#191919;color:#fff;font-size:13px;padding:6px 9px;border-radius:6px;pointer-events:none;max-width:260px;line-height:1.4}
 @media print{.bd-tip{display:none!important}.bd-luoi{grid-template-columns:1fr 2fr}.bd-o{break-inside:avoid}}
 @media(max-width:500px){.bd-dong{grid-template-columns:92px 1fr 78px;gap:8px;font-size:13px}}
+/* đào tạo người mới */
+.dt-tien{display:flex;align-items:center;gap:8px}.dt-ray{flex:1;height:10px;background:#e8ebe7;border-radius:5px;overflow:hidden}
+.dt-ray span{display:block;height:100%;background:var(--chinh);border-radius:5px}
+.dt-muc{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border:1px solid var(--vien);border-radius:8px;margin-bottom:6px;cursor:pointer}
+.dt-muc input{margin-top:4px;width:18px;height:18px}.dt-muc.xong{background:var(--chinh-nhat);border-color:#bcd8c8}
