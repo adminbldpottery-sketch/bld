@@ -602,7 +602,7 @@ function inPhieuKichHoat(ds) {
   w.document.close();
 }
 // đọc danh sách nhân sự từ Excel: dò dòng tiêu đề, ghép tiêu đề 2 tầng
-const KHOP_NV = [['ma', /^(mã số|mã nv|msnv|mnv|mã)$/], ['ho_ten', /^(họ và tên|họ tên|tên nhân viên)/], ['bo_phan', /^bộ phận/], ['ngay_vao', /ngày vào/], ['ngay_sinh', /(ngày tháng năm sinh|ngày sinh)/],
+const KHOP_NV = [['ma', /^(mã số|mã nv|msnv|mnv|mã|mã nhân viên|mã số nhân viên)$/], ['ho_ten', /^(họ và tên|họ tên|tên nhân viên)/], ['bo_phan', /^bộ phận/], ['ngay_vao', /ngày vào/], ['ngay_sinh', /(ngày tháng năm sinh|ngày sinh)/],
   ['gioi_tinh', /giới tính/], ['cccd', /(cmnd|cccd).*số|^(cmnd|cccd)/], ['cccd_ngay_cap', /(cmnd|cccd).*ngày cấp/], ['cccd_noi_cap', /(cmnd|cccd).*nơi cấp/], ['dan_toc', /dân tộc/], ['ton_giao', /tôn giáo/],
   ['que_quan', /(hộ khẩu|quê quán|thường trú)/], ['tam_tru', /tạm trú/], ['sdt', /(điện thoại|sđt)/], ['trinh_do', /trình độ/], ['so_bhxh', /bảo hiểm.*mã số|số bhxh/], ['ngay_dong_bh', /bảo hiểm.*ngày cấp|ngày đóng/], ['ghi_chu', /ghi chú/]];
 const giaTriO = v => v instanceof Date ? new Date(v.getTime() - v.getTimezoneOffset() * 60000).toISOString().slice(0, 10) : typeof v === 'string' && /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(v.trim()) ? v.trim().split('/').reverse().map(x => x.padStart(2, '0')).join('-') : v;
@@ -622,7 +622,7 @@ async function nhapNV(xong) {
   const f = await chonFile(); if (!f) return;
   const wb = await docExcel(f); let ds = [];
   for (const ten of wb.SheetNames) {
-    const b = docBangCoTieuDe(wb.Sheets[ten], KHOP_NV, [/^(mã số|mã nv|msnv|mnv)$/, /họ (và )?tên/]); if (!b) continue;
+    const b = docBangCoTieuDe(wb.Sheets[ten], KHOP_NV, [/^(mã số|mã nv|msnv|mnv|mã|mã nhân viên|mã số nhân viên)$/, /(họ (và )?tên|tên nhân viên)/]); if (!b) continue;
     for (const r of b.dong) { const x = {}; for (const [k, j] of Object.entries(b.cot)) x[k] = giaTriO(r[j]); x.ma = String(x.ma ?? '').trim(); if (/^\d+$/.test(x.ma)) x.ma = x.ma.padStart(5, '0'); if (x.ma && x.ho_ten && /^\d+$/.test(x.ma) && x.ma !== '00000') ds.push(x); }
     if (ds.length) break;
   }
