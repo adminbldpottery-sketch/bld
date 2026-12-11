@@ -461,12 +461,52 @@ async function trangQuanSo(el) {
       <div class="o-so"><div class="mo">Vắng có phép / không phép</div><div class="so-lon">${t.co_phep} / ${t.khong_phep}</div></div>
       <div class="o-so"><div class="mo">Chưa chấm công</div><div class="so-lon" style="color:var(--vang)">${t.chua_cham}</div></div>
       <div class="o-so"><div class="mo">Đi trễ</div><div class="so-lon">${t.tre}</div></div></div>
+     ${bieuDoQuanSo(t, d.bo_phan)}
      <div class="cuon"><table><tr><th>Bộ phận</th><th class="so">Tổng</th><th class="so">Có mặt</th><th class="so">%</th><th class="so">Có phép</th><th class="so">Không phép</th><th class="so">Chưa chấm</th><th class="so">Trễ</th><th>Vắng</th></tr>
      ${d.bo_phan.map(b => `<tr><td>${esc(b.bo_phan)}</td><td class="so">${b.tong}</td><td class="so">${b.co_mat}</td><td class="so">${b.tong ? Math.round(b.co_mat / b.tong * 100) : 0}%</td><td class="so">${b.co_phep}</td><td class="so">${b.khong_phep}</td><td class="so">${b.chua_cham}</td><td class="so">${b.tre}</td>
        <td style="font-size:13px">${b.vang.map(v => `${esc(v.ho_ten)} <span class="mo">(${esc(v.ly_do)})</span>`).join(', ')}</td></tr>`).join('')}
      <tr class="nhom"><td>Tổng</td><td class="so">${t.tong}</td><td class="so">${t.co_mat}</td><td class="so">${t.tong ? Math.round(t.co_mat / t.tong * 100) : 0}%</td><td class="so">${t.co_phep}</td><td class="so">${t.khong_phep}</td><td class="so">${t.chua_cham}</td><td class="so">${t.tre}</td><td></td></tr></table></div>`;
   };
   $('#ng').onchange = thu_(ve); await ve();
+  // tooltip dùng chung cho biểu đồ
+  const tip = document.createElement('div'); tip.className = 'bd-tip'; el.appendChild(tip);
+  el.addEventListener('mousemove', e => {
+    const o = e.target.closest('[data-tip]');
+    if (!o) { tip.style.display = 'none'; return; }
+    tip.innerHTML = o.dataset.tip; tip.style.display = 'block';
+    const w = tip.offsetWidth; tip.style.left = Math.min(e.clientX + 14, innerWidth - w - 8) + 'px'; tip.style.top = (e.clientY + 14) + 'px';
+  });
+  el.addEventListener('mouseleave', () => tip.style.display = 'none');
+}
+
+// Màu đã kiểm tra an toàn cho người mù màu (kèm nhãn chữ, không dùng màu đơn độc)
+const NHOM_QS = [['co_mat', 'Có mặt', '#00b894'], ['co_phep', 'Có phép', '#257de0'], ['chua_cham', 'Chưa chấm', '#f2a600'], ['khong_phep', 'Không phép', '#dc3c3d']];
+function bieuDoQuanSo(t, bo) {
+  const pt = (a, b) => b ? Math.round(a / b * 100) : 0;
+  // vòng tròn
+  const R = 70, C = 2 * Math.PI * R; let da = 0;
+  const cung = NHOM_QS.filter(([k]) => t[k] > 0).map(([k, ten, mau]) => {
+    const dai = t[k] / (t.tong || 1) * C, khe = t[k] < t.tong ? Math.min(2, dai / 2) : 0;
+    const s = `<circle r="${R}" cx="90" cy="90" fill="none" stroke="${mau}" stroke-width="26" stroke-dasharray="${Math.max(dai - khe, 0.1)} ${C}" stroke-dashoffset="${-da}" transform="rotate(-90 90 90)"
+      data-tip="<b>${ten}</b>: ${t[k]} người (${pt(t[k], t.tong)}%)" style="cursor:default"/>`;
+    da += dai; return s;
+  }).join('');
+  const chuThich = NHOM_QS.map(([k, ten, mau]) => `<div class="bd-ct"><i style="background:${mau}"></i>${ten}<b>${t[k]}</b><span class="mo">${pt(t[k], t.tong)}%</span></div>`).join('');
+  // cột ngang theo bộ phận
+  const ds = [...bo].filter(b => b.tong).sort((a, b) => b.tong - a.tong), max = Math.max(1, ...ds.map(b => b.tong));
+  const cot = ds.map(b => `<div class="bd-dong"><div class="bd-ten" title="${esc(b.bo_phan)}">${esc(b.bo_phan)}</div>
+    <div class="bd-ray"><div class="bd-thanh" style="width:${b.tong / max * 100}%">${NHOM_QS.filter(([k]) => b[k] > 0).map(([k, ten, mau]) =>
+      `<span style="flex:${b[k]};background:${mau}" data-tip="<b>${esc(b.bo_phan)}</b><br>${ten}: ${b[k]} / ${b.tong} người${k === 'co_mat' && b.tre ? `<br>trong đó đi trễ: ${b.tre}` : ''}"></span>`).join('')}</div></div>
+    <div class="bd-so"><b>${b.co_mat}</b>/${b.tong} <span class="mo">${pt(b.co_mat, b.tong)}%</span></div></div>`).join('');
+  return `<div class="bd-luoi">
+    <div class="the bd-o"><div class="bd-tieu">Tỷ lệ có mặt toàn công ty</div>
+      <div class="bd-tron"><svg viewBox="0 0 180 180" width="180" height="180" role="img" aria-label="Có mặt ${t.co_mat} trên ${t.tong} người">${cung || `<circle r="${R}" cx="90" cy="90" fill="none" stroke="#eee" stroke-width="26"/>`}
+        <text x="90" y="88" text-anchor="middle" font-size="30" font-weight="700" fill="#191919">${pt(t.co_mat, t.tong)}%</text>
+        <text x="90" y="110" text-anchor="middle" font-size="12" fill="#666">có mặt</text></svg>
+      <div>${chuThich}</div></div></div>
+    <div class="the bd-o"><div class="bd-tieu">Quân số theo bộ phận <span class="mo">(có mặt / tổng)</span></div>
+      <div class="bd-ct-ngang">${NHOM_QS.map(([, ten, mau]) => `<span><i style="background:${mau}"></i>${ten}</span>`).join('')}</div>
+      ${cot || '<div class="mo">Chưa có dữ liệu</div>'}</div></div>`;
 }
 
 async function trangDuyetPhep(el) {
