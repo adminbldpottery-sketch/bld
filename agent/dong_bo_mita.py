@@ -292,8 +292,13 @@ def lenh_ghep():
                 print('    ', x['ma'], x['luc'])
         except Exception as e:
             print(f'  CHƯA ĐỌC ĐƯỢC: {e}')
-            print('  Thử: nhập tài khoản SQL (thường là "sa") ở bước trên, hoặc chạy "dong-bo-mita xem-sql" và gửi file cau-truc-sql.txt cho kỹ thuật.')
-    ma = input('\nMã ghép 6 số (lấy trong app): ').strip()
+            if '4060' in str(e) or '18456' in str(e):
+                print('  → Tài khoản Windows chưa được mở dữ liệu MitaPro. Chạy CAI-DAT.bat bằng QUYỀN ADMINISTRATOR (bấm "Yes" khi Windows hỏi),')
+                print('    hoặc nhập tài khoản SQL (vd "sa") ở bước trên. Ở bước mã ghép, nếu đã ghép trước đó thì chỉ cần Enter.')
+            else:
+                print('  Thử: nhập tài khoản SQL (thường là "sa") ở bước trên, hoặc chạy "dong-bo-mita xem-sql" và gửi file cau-truc-sql.txt cho kỹ thuật.')
+    da_ghep = bool(c.get('app', 'token', fallback=''))
+    ma = input('\nMã ghép 6 số (lấy trong app)' + (' — ĐÃ GHÉP RỒI, bấm Enter để giữ nguyên' if da_ghep else '') + ': ').strip()
     if ma:
         r = goi_app(c, 'kiosk/ghep', {'ma_ghep': ma})
         c.set('app', 'token', r['token'])
