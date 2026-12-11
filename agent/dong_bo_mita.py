@@ -148,12 +148,35 @@ def do_cau_truc(c, cn):
             raise RuntimeError('Không tự tìm được bảng lượt chấm trong CSDL — chạy "dong-bo-mita xem-sql" rồi gửi file cau-truc-sql.txt cho kỹ thuật')
         _, cau['bang_cham'], cau['cot_ma_cc'], cau['cot_gio'] = sorted(ung)[0]
     if not cau['bang_nv']:
-        for t, cols in sorted(bang.items(), key=lambda x: (x[0].lower() not in ('userinfo', 'userinfos'), x[0])):
-            mc, mn = tim_cot(cols, COT_MA_CC), tim_cot(cols, COT_MA_NV)
-            if mc and mn and t != cau['bang_cham']:
-                cau['bang_nv'], cau['cot_ma_cc_nv'], cau['cot_ma_nv'] = t, mc, mn
-                break
+        # thử ghép với MỌI bảng có (cột mã chấm công + cột mã NV), chọn bảng ghép trúng nhiều mã chấm công nhất
+        cur, tot = cn.cursor(), None
+        for t, cols in bang.items():
+            if t == cau['bang_cham']:
+                continue
+            ten = {col.lower(): col for col, _ in cols}
+            for mc in [ten[u] for u in COT_MA_CC if u in ten]:
+                for mn in [ten[u] for u in COT_MA_NV if u in ten]:
+                    try:
+                        cur.execute(f"select count(distinct {kh(cau['cot_ma_cc'], 'c')}) from (select top 3000 * from {q(cau['bang_cham'])} order by {q(cau['cot_gio'])} desc) c "
+                                    f"join {q(t)} nv on {kh(mc, 'nv')} = {kh(cau['cot_ma_cc'], 'c')} where ltrim(rtrim(cast(nv.{q(mn)} as nvarchar(50)))) <> ''")
+                        n = cur.fetchone()[0]
+                    except Exception:
+                        continue
+                    diem = (n, t.lower() in ('userinfo', 'nhanvien', 'tblnhanvien'))
+                    if n and (tot is None or diem > tot[0]):
+                        tot = (diem, t, mc, mn)
+        if tot:
+            _, cau['bang_nv'], cau['cot_ma_cc_nv'], cau['cot_ma_nv'] = tot
     return cau
+
+
+def q(x):
+    return '[' + x.replace(']', ']]') + ']'
+
+
+def kh(cot, bi_danh):
+    """so khớp mã chấm công dạng chữ (tránh lỗi đổi kiểu int/nvarchar)"""
+    return f'ltrim(rtrim(cast({bi_danh}.{q(cot)} as nvarchar(50))))'
 
 
 def keo_sql(c, tu_luc):
@@ -161,10 +184,9 @@ def keo_sql(c, tu_luc):
     cn = mo_sql(c)
     try:
         k = do_cau_truc(c, cn)
-        q = lambda x: '[' + x.replace(']', ']]') + ']'
         if k['bang_nv']:
             sql = (f"select nv.{q(k['cot_ma_nv'])}, c.{q(k['cot_ma_cc'])}, c.{q(k['cot_gio'])} from {q(k['bang_cham'])} c "
-                   f"left join {q(k['bang_nv'])} nv on nv.{q(k['cot_ma_cc_nv'])} = c.{q(k['cot_ma_cc'])} where c.{q(k['cot_gio'])} >= ?")
+                   f"left join {q(k['bang_nv'])} nv on {kh(k['cot_ma_cc_nv'], 'nv')} = {kh(k['cot_ma_cc'], 'c')} where c.{q(k['cot_gio'])} >= ?")
         else:
             sql = f"select null, c.{q(k['cot_ma_cc'])}, c.{q(k['cot_gio'])} from {q(k['bang_cham'])} c where c.{q(k['cot_gio'])} >= ?"
         cur = cn.cursor()
@@ -290,6 +312,12 @@ def lenh_ghep():
             print(f'  OK: {mo_ta}\n  7 ngày qua có {len(ds)} lượt chấm' + (f' — {thieu} lượt chưa có mã nhân viên trong MitaPro' if thieu else ''))
             for x in ds[-5:]:
                 print('    ', x['ma'], x['luc'])
+            if thieu:
+                try:
+                    xem_sql(c)
+                    print('  → Nếu số "chưa có mã nhân viên" lớn: gửi file cau-truc-sql.txt (trong thư mục này) cho kỹ thuật.')
+                except Exception:
+                    pass
         except Exception as e:
             print(f'  CHƯA ĐỌC ĐƯỢC: {e}')
             if '4060' in str(e) or '18456' in str(e):
@@ -297,6 +325,7 @@ def lenh_ghep():
                 print('    hoặc nhập tài khoản SQL (vd "sa") ở bước trên. Ở bước mã ghép, nếu đã ghép trước đó thì chỉ cần Enter.')
             else:
                 print('  Thử: nhập tài khoản SQL (thường là "sa") ở bước trên, hoặc chạy "dong-bo-mita xem-sql" và gửi file cau-truc-sql.txt cho kỹ thuật.')
+    c.remove_option('chay', 'da_gui_den')   # cài lại: gửi lại 40 ngày gần nhất (app tự bỏ trùng)
     da_ghep = bool(c.get('app', 'token', fallback=''))
     ma = input('\nMã ghép 6 số (lấy trong app)' + (' — ĐÃ GHÉP RỒI, bấm Enter để giữ nguyên' if da_ghep else '') + ': ').strip()
     if ma:
