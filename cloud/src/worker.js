@@ -496,18 +496,28 @@ async function xuLy(req, env, url) {
   // ---- bảng điều khiển cho ban giám đốc ----
   if (dd === '/api/tong-quan') {
     chan(toi, 'ns_xem'); chan(toi, 'cong_xem');
-    const nay = homNay(), tu30 = congNgay(nay, -34), l = locBoPhan(toi), lN = l.sql.replaceAll('bo_phan', 'n.bo_phan');
+    // kỳ xem: '30' (30 ngày gần nhất) | 'YYYY-MM' (tháng) | 'YYYY' (năm)
+    const nay = homNay(), ky = String(q.get('ky') || '30');
+    let tu, den;
+    if (/^\d{4}-\d\d$/.test(ky)) { tu = ky + '-01'; den = congNgay(new Date(Date.UTC(+ky.slice(0, 4), +ky.slice(5, 7), 1)).toISOString().slice(0, 10), -1); }
+    else if (/^\d{4}$/.test(ky)) { tu = ky + '-01-01'; den = ky + '-12-31'; }
+    else { tu = congNgay(nay, -30); den = nay; }
+    if (den > nay) den = nay;
+    const l = locBoPhan(toi), lN = l.sql.replaceAll('bo_phan', 'n.bo_phan');
     const nv = await all(`select id, bo_phan, loai_ld, quoc_tich, gioi_tinh, ngay_vao, ngay_nghi from nhan_vien where 1${l.sql}`, ...l.p);
+    // số người có chấm công mỗi ngày (đếm trên máy chủ cho nhẹ)
+    const coMat = await all(`select substr(c.luc,1,10) ngay, count(distinct c.nv_id) n from luot_cham c join nhan_vien n on n.id=c.nv_id
+      where c.luc >= ? and c.luc < ?${lN} and (n.ngay_vao is null or n.ngay_vao <= substr(c.luc,1,10)) and (n.ngay_nghi is null or n.ngay_nghi = '' or n.ngay_nghi > substr(c.luc,1,10)) group by 1`, tu, congNgay(den, 1), ...l.p);
+    const nghi = await all(`select g.ngay, g.ma, count(*) n from nghi g join nhan_vien n on n.id=g.nv_id where g.ngay between ? and ?${lN} group by 1, 2`, tu, den, ...l.p);
     const ids = new Set(nv.map(x => x.id));
-    const coMat = (await all('select substr(luc,1,10) ngay, nv_id from luot_cham where luc >= ? group by 1, 2', tu30)).filter(r => ids.has(r.nv_id));
-    const nghi = (await all('select ngay, nv_id, ma from nghi where ngay >= ?', tu30)).filter(r => ids.has(r.nv_id));
     const hd = (await all('select nv_id, loai, tu_ngay, den_ngay, cham_dut from hop_dong order by tu_ngay')).filter(r => ids.has(r.nv_id));
-    const r = { hom_nay: nay, nv, co_mat: coMat, nghi, hd, don_cho: (await one("select count(*) n from don_phep where trang_thai='cho'")).n };
+    const r = { hom_nay: nay, ky, tu, den, nv, co_mat: coMat, nghi, hd, don_cho: (await one("select count(*) n from don_phep where trang_thai='cho'")).n };
     if (coQuyen(toi, 'luong_xem')) {
       r.luong_thang = await all(`select p.thang, sum(p.thuc_lanh) tong, count(*) so from phieu_luong p join nhan_vien n on n.id=p.nv_id where 1${lN} group by p.thang order by p.thang`, ...l.p);
-      const cuoi = r.luong_thang.at(-1)?.thang;
-      if (cuoi) r.luong_cuoi = { thang: cuoi, ds: (await all(`select n.bo_phan, p.du_lieu, p.thuc_lanh from phieu_luong p join nhan_vien n on n.id=p.nv_id where p.thang=?${lN}`, cuoi, ...l.p))
-        .map(x => { const d = json(x.du_lieu, {}); return { bo_phan: x.bo_phan, tc: (+d['Giờ tăng ca thường'] || 0) + (+d['Giờ tăng ca CN'] || 0), thuc_lanh: x.thuc_lanh }; }) };
+      // tăng ca theo bộ phận: các tháng lương nằm trong kỳ; kỳ 30 ngày thì lấy tháng lương gần nhất
+      const thangKy = /^\d{4}/.test(ky) ? r.luong_thang.map(x => x.thang).filter(t => t.startsWith(ky)) : r.luong_thang.slice(-1).map(x => x.thang);
+      r.luong_ky = { thang: thangKy, ds: thangKy.length ? (await all(`select n.bo_phan, p.nv_id, p.du_lieu, p.thuc_lanh from phieu_luong p join nhan_vien n on n.id=p.nv_id where p.thang in (${thangKy.map(() => '?').join(',')})${lN}`, ...thangKy, ...l.p))
+        .map(x => { const d = json(x.du_lieu, {}); return { bo_phan: x.bo_phan, nv_id: x.nv_id, tc: (+d['Giờ tăng ca thường'] || 0) + (+d['Giờ tăng ca CN'] || 0), thuc_lanh: x.thuc_lanh }; }) : [] };
     }
     return r;
   }

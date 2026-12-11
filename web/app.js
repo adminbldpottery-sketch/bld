@@ -476,61 +476,83 @@ function cotDung(cot, { cao = 180, chuoi = null } = {}) {   // chuoi: [[tên, m�
       <div class="bd-cot-ten">${c.ten}</div></div>`).join('')}</div>`;
 }
 async function trangTongQuan(el) {
-  el.innerHTML = `<h1>Tổng quan điều hành</h1><p class="mo" style="margin-top:-6px">Số liệu cập nhật đến hôm nay · đưa chuột vào biểu đồ để xem chi tiết</p><div id="kq"><div class="mo">Đang tải…</div></div>`;
-  const d = await api('tong-quan'), nay = d.hom_nay;
-  const conLamNgay = (n, ng) => (!n.ngay_vao || n.ngay_vao <= ng) && (!n.ngay_nghi || n.ngay_nghi > ng);
-  const dangLam = d.nv.filter(n => conLamNgay(n, nay));
-  // có mặt theo ngày (30 ngày, bỏ Chủ nhật)
-  const theoNgay = new Map(); for (const r of d.co_mat) (theoNgay.get(r.ngay) || theoNgay.set(r.ngay, new Set()).get(r.ngay)).add(r.nv_id);
-  const ngay = []; for (let i = 30; i >= 0; i--) { const g = congNgayJS(nay, -i); if (thu(g) !== 'CN') ngay.push(g); }
-  const cmNgay = ngay.map(g => { const tong = d.nv.filter(n => conLamNgay(n, g)).length, cm = [...(theoNgay.get(g) || [])].filter(id => { const n = d.nv.find(x => x.id === id); return n && conLamNgay(n, g); }).length; return { g, tong, cm, pt: tong ? Math.round(cm / tong * 100) : 0 }; });
-  const coDL = cmNgay.filter(x => x.cm), tb = coDL.length ? Math.round(coDL.reduce((s, x) => s + x.pt, 0) / coDL.length) : 0, homNayCM = cmNgay.at(-1);
-  // biến động 12 tháng
-  const thang = []; for (let i = 11; i >= 0; i--) { const t = new Date(Date.UTC(+nay.slice(0, 4), +nay.slice(5, 7) - 1 - i, 1)).toISOString().slice(0, 7); thang.push(t); }
-  const bd = thang.map(t => ({ t, vao: d.nv.filter(n => n.ngay_vao?.slice(0, 7) === t).length, nghi: d.nv.filter(n => n.ngay_nghi?.slice(0, 7) === t).length }));
-  // cơ cấu
-  const dem = (ds, f) => { const m = new Map(); for (const x of ds) { const k = f(x) || '(chưa ghi)'; m.set(k, (m.get(k) || 0) + 1); } return [...m].sort((a, b) => b[1] - a[1]); };
-  const gom = (cap, toiDa = 5) => { const r = cap.slice(0, toiDa).map(([ten, gt], i) => ({ ten, gt, mau: MAU[i] })); const con = cap.slice(toiDa).reduce((s, x) => s + x[1], 0); if (con) r.push({ ten: 'Khác', gt: con, mau: MAU_XAM }); return r; };
-  const loai = dem(dangLam, n => LOAI_LD[n.loai_ld || 'chinh_thuc']), qt = dem(dangLam, n => n.quoc_tich || 'Việt Nam'), gt = dem(dangLam, n => n.gioi_tinh);
-  const bp = dem(dangLam, n => n.bo_phan);
-  const TN = [['Dưới 3 tháng', 0, 3], ['3–12 tháng', 3, 12], ['1–3 năm', 12, 36], ['3–5 năm', 36, 60], ['Trên 5 năm', 60, 1e9]];
-  const thangLam = n => n.ngay_vao ? (Date.parse(nay) - Date.parse(n.ngay_vao)) / (30.44 * 864e5) : null;
-  const tn = TN.map(([ten, a, b]) => ({ ten, gt: dangLam.filter(n => { const m = thangLam(n); return m !== null && m >= a && m < b; }).length }));
-  // lý do vắng
-  const TEN_NGHI = { CP: 'Có phép', CP2: 'Có phép', KP: 'Không phép', KP2: 'Không phép', PN: 'Phép năm', PN2: 'Phép năm', OM: 'Ốm', BN: 'Báo nghỉ', L: 'Lễ', QBT: 'Quên bấm thẻ' };
-  const tu30 = congNgayJS(nay, -30), vang = gom(dem(d.nghi.filter(x => x.ngay >= tu30), x => TEN_NGHI[x.ma] || x.ma));
-  // hợp đồng
-  const hdMoi = new Map(); for (const h of d.hd) hdMoi.set(h.nv_id, h);
-  const ttHD = { hl: 0, sap_het: 0, het: 0, chua_co: 0 }; for (const n of dangLam) { const t = tinhTrangHD(hdMoi.get(n.id), nay).ma; ttHD[t === 'sap_hl' ? 'hl' : t]++; }
-  // lương
-  const lt = d.luong_thang || [], lc = lt.at(-1), lt0 = lt.at(-2), tang = lc && lt0 ? Math.round((lc.tong - lt0.tong) / lt0.tong * 1000) / 10 : null;
-  const tcBP = d.luong_cuoi ? Object.values(d.luong_cuoi.ds.reduce((m, x) => { const b = m[x.bo_phan || '(chưa có)'] ||= { ten: x.bo_phan || '(chưa có)', tc: 0, n: 0 }; b.tc += x.tc; b.n++; return m; }, {})).map(b => ({ ...b, bq: b.tc / b.n })).sort((a, b) => b.bq - a.bq) : [];
-  const thangVN = t => t.slice(5) + '/' + t.slice(2, 4), tvn = thangNay();
-  const vaoT = bd.at(-1).vao, nghiT = bd.at(-1).nghi;
-  $('#kq').innerHTML = `<div class="luoi" style="margin-bottom:14px">
-      <div class="o-so"><div class="mo">Đang làm việc</div><div class="so-lon">${dangLam.length}</div><div class="mo">tháng này: +${vaoT} vào · −${nghiT} nghỉ</div></div>
-      <div class="o-so"><div class="mo">Có mặt hôm nay</div><div class="so-lon" style="color:var(--chinh)">${homNayCM ? homNayCM.pt + '%' : '—'}</div><div class="mo">${homNayCM ? `${homNayCM.cm}/${homNayCM.tong} người · TB 30 ngày ${tb}%` : ''}</div></div>
+  const namNay = +thangNay().slice(0, 4);
+  el.innerHTML = `<h1>Tổng quan điều hành</h1><div class="hang khong-in" style="margin-bottom:10px">
+    <select id="kieu"><option value="30">30 ngày gần nhất</option><option value="thang">Theo tháng</option><option value="nam">Theo năm</option></select>
+    <input type="month" id="thang" value="${thangNay()}" style="display:none">
+    <select id="nam" style="display:none">${[0, 1, 2, 3].map(i => `<option>${namNay - i}</option>`).join('')}</select>
+    <button class="nut" onclick="print()">In</button><span class="mo" style="font-size:13px">Đưa chuột vào biểu đồ để xem chi tiết</span></div><div id="kq"><div class="mo">Đang tải…</div></div>`;
+  const ve = async () => {
+    const kieu = $('#kieu').value; $('#thang').style.display = kieu === 'thang' ? '' : 'none'; $('#nam').style.display = kieu === 'nam' ? '' : 'none';
+    const ky = kieu === 'thang' ? $('#thang').value : kieu === 'nam' ? $('#nam').value : '30';
+    const d = await api('tong-quan?ky=' + ky), nay = d.hom_nay, den = d.den, laNam = kieu === 'nam';
+    const tenKy = kieu === 'thang' ? 'tháng ' + ky.slice(5) + '/' + ky.slice(0, 4) : laNam ? 'năm ' + ky : '30 ngày gần nhất';
+    const thangVN = t => t.slice(5) + '/' + t.slice(2, 4);
+    const conLamNgay = (n, ng) => (!n.ngay_vao || n.ngay_vao <= ng) && (!n.ngay_nghi || n.ngay_nghi > ng);
+    const soNguoi = ng => d.nv.filter(n => conLamNgay(n, ng)).length;
+    const dangLam = d.nv.filter(n => conLamNgay(n, den));
+    // ---- có mặt ----
+    const cmMap = new Map(d.co_mat.map(r => [r.ngay, r.n])), ngay = [];
+    for (let g = d.tu; g <= den; g = congNgayJS(g, 1)) if (thu(g) !== 'CN') { const tong = soNguoi(g), cm = cmMap.get(g) || 0; ngay.push({ g, tong, cm, pt: tong ? Math.round(cm / tong * 100) : 0 }); }
+    const coDL = ngay.filter(x => x.cm), tb = coDL.length ? Math.round(coDL.reduce((s, x) => s + x.pt, 0) / coDL.length) : 0;
+    let cotCM;
+    if (laNam) {
+      const th = {}; for (const x of ngay) (th[x.g.slice(0, 7)] ||= []).push(x);
+      cotCM = Object.entries(th).map(([t, ds]) => { const c = ds.filter(x => x.cm), p = c.length ? Math.round(c.reduce((s, x) => s + x.pt, 0) / c.length) : 0;
+        return { ten: 'T' + +t.slice(5), gt: p, nhan: c.length ? p : '', mau: c.length ? (p < tb - 10 ? MAU[1] : MAU[0]) : '#dde1dc', tip: `<b>Tháng ${thangVN(t)}</b><br>${c.length ? `Có mặt bình quân ${p}%<br>${c.length}/${ds.length} ngày có dữ liệu` : 'Chưa có dữ liệu chấm công'}` }; });
+    } else cotCM = ngay.map(x => ({ ten: x.g.slice(8) + '<span class="an-dt-nho">/' + x.g.slice(5, 7) + '</span>', gt: x.pt, nhan: x.cm ? x.pt : '', mau: x.cm ? (x.pt < tb - 10 ? MAU[1] : MAU[0]) : '#dde1dc', tip: `<b>${thu(x.g)} ${ngayVN(x.g)}</b><br>${x.cm ? `Có mặt ${x.cm}/${x.tong} người (${x.pt}%)` : 'Chưa có dữ liệu chấm công'}` }));
+    // ---- biến động ----
+    const cuoiT = den.slice(0, 7), dsT = [];
+    if (laNam) for (let i = 1; i <= +cuoiT.slice(5); i++) dsT.push(ky + '-' + String(i).padStart(2, '0'));
+    else for (let i = 11; i >= 0; i--) dsT.push(new Date(Date.UTC(+cuoiT.slice(0, 4), +cuoiT.slice(5) - 1 - i, 1)).toISOString().slice(0, 7));
+    const bd = dsT.map(t => ({ t, vao: d.nv.filter(n => n.ngay_vao?.slice(0, 7) === t).length, nghi: d.nv.filter(n => n.ngay_nghi?.slice(0, 7) === t).length }));
+    const vaoKy = d.nv.filter(n => n.ngay_vao >= d.tu && n.ngay_vao <= den).length, nghiKy = d.nv.filter(n => n.ngay_nghi >= d.tu && n.ngay_nghi <= den).length;
+    const bqNguoi = (soNguoi(d.tu) + soNguoi(den)) / 2, tyLeNghi = bqNguoi ? Math.round(nghiKy / bqNguoi * 1000) / 10 : 0;
+    // ---- cơ cấu (tại cuối kỳ) ----
+    const dem = (ds, f) => { const m = new Map(); for (const x of ds) { const k = f(x) || '(chưa ghi)'; m.set(k, (m.get(k) || 0) + 1); } return [...m].sort((a, b) => b[1] - a[1]); };
+    const gom = (cap, toiDa = 5) => { const r = cap.slice(0, toiDa).map(([ten, gt], i) => ({ ten, gt, mau: MAU[i] })); const con = cap.slice(toiDa).reduce((s, x) => s + x[1], 0); if (con) r.push({ ten: 'Khác', gt: con, mau: MAU_XAM }); return r; };
+    const loai = dem(dangLam, n => LOAI_LD[n.loai_ld || 'chinh_thuc']), qt = dem(dangLam, n => n.quoc_tich || 'Việt Nam'), gt = dem(dangLam, n => n.gioi_tinh), bp = dem(dangLam, n => n.bo_phan);
+    const TN = [['Dưới 3 tháng', 0, 3], ['3–12 tháng', 3, 12], ['1–3 năm', 12, 36], ['3–5 năm', 36, 60], ['Trên 5 năm', 60, 1e9]];
+    const thangLam = n => n.ngay_vao ? (Date.parse(den) - Date.parse(n.ngay_vao)) / (30.44 * 864e5) : null;
+    const tn = TN.map(([ten, a, b]) => ({ ten, gt: dangLam.filter(n => { const m = thangLam(n); return m !== null && m >= a && m < b; }).length }));
+    const TEN_NGHI = { CP: 'Có phép', CP2: 'Có phép', KP: 'Không phép', KP2: 'Không phép', PN: 'Phép năm', PN2: 'Phép năm', OM: 'Ốm', BN: 'Báo nghỉ', L: 'Lễ', QBT: 'Quên bấm thẻ' };
+    const vm = new Map(); for (const x of d.nghi) { const k = TEN_NGHI[x.ma] || x.ma; vm.set(k, (vm.get(k) || 0) + x.n); }
+    const vang = gom([...vm].sort((a, b) => b[1] - a[1]));
+    const hdMoi = new Map(); for (const h of d.hd) if (h.tu_ngay <= den) hdMoi.set(h.nv_id, h);
+    const ttHD = { hl: 0, sap_het: 0, het: 0, chua_co: 0 }; for (const n of dangLam) { const t = tinhTrangHD(hdMoi.get(n.id), den).ma; ttHD[t === 'sap_hl' ? 'hl' : t]++; }
+    // ---- lương ----
+    const ltAll = d.luong_thang || [], lt = laNam ? ltAll.filter(x => x.thang.startsWith(ky)) : ltAll.slice(-12);
+    const lk = d.luong_ky, luongKy = lk ? ltAll.filter(x => lk.thang.includes(x.thang)) : [], tongLuongKy = luongKy.reduce((s, x) => s + x.tong, 0);
+    const tTruoc = lk?.thang.length === 1 ? ltAll[ltAll.findIndex(x => x.thang === lk.thang[0]) - 1] : null;
+    const tang = tTruoc && luongKy[0] ? Math.round((luongKy[0].tong - tTruoc.tong) / tTruoc.tong * 1000) / 10 : null;
+    const tcBP = lk ? Object.values(lk.ds.reduce((m, x) => { const b = m[x.bo_phan || '(chưa có)'] ||= { ten: x.bo_phan || '(chưa có)', tc: 0, n: 0 }; b.tc += x.tc; b.n++; return m; }, {})).map(b => ({ ...b, bq: b.tc / b.n })).sort((a, b) => b.bq - a.bq) : [];
+    const tenLuongKy = lk?.thang.length ? (lk.thang.length === 1 ? 'tháng ' + thangVN(lk.thang[0]) : `${lk.thang.length} tháng năm ${ky}`) : '';
+    $('#kq').innerHTML = tieuDeIn('TỔNG QUAN ĐIỀU HÀNH', tenKy[0].toUpperCase() + tenKy.slice(1) + ` (${ngayVN(d.tu)} – ${ngayVN(den)})`) + `<div class="luoi" style="margin-bottom:14px">
+      <div class="o-so"><div class="mo">Nhân sự cuối kỳ</div><div class="so-lon">${dangLam.length}</div><div class="mo">trong kỳ: +${vaoKy} vào · −${nghiKy} nghỉ</div></div>
+      <div class="o-so"><div class="mo">Tỷ lệ nghỉ việc trong kỳ</div><div class="so-lon" style="color:${tyLeNghi > (laNam ? 30 : 5) ? 'var(--do)' : 'inherit'}">${tyLeNghi}%</div><div class="mo">${nghiKy} người / bình quân ${Math.round(bqNguoi)}</div></div>
+      <div class="o-so"><div class="mo">Có mặt bình quân</div><div class="so-lon" style="color:var(--chinh)">${coDL.length ? tb + '%' : '—'}</div><div class="mo">${coDL.length} ngày có dữ liệu chấm công</div></div>
       <div class="o-so" style="cursor:pointer" onclick="location.hash='#hop-dong'"><div class="mo">Hợp đồng cần xử lý</div><div class="so-lon" style="color:${ttHD.het + ttHD.sap_het ? 'var(--do)' : 'inherit'}">${ttHD.het + ttHD.sap_het}</div><div class="mo">${ttHD.sap_het} sắp hết · ${ttHD.het} đã hết · ${ttHD.chua_co} chưa có</div></div>
       <div class="o-so" style="cursor:pointer" onclick="location.hash='#duyet-phep'"><div class="mo">Đơn phép chờ duyệt</div><div class="so-lon" style="color:${d.don_cho ? 'var(--vang)' : 'inherit'}">${d.don_cho}</div></div>
-      ${lc ? `<div class="o-so" style="cursor:pointer" onclick="location.hash='#luong'"><div class="mo">Quỹ lương tháng ${thangVN(lc.thang)}</div><div class="so-lon">${trieu(lc.tong)}</div><div class="mo">${lc.so} người${tang !== null ? ` · ${tang >= 0 ? '▲' : '▼'} ${Math.abs(tang)}% so tháng trước` : ''}</div></div>` : ''}</div>
-    <div class="bd-luoi" style="grid-template-columns:1fr"><div class="the bd-o"><div class="bd-tieu">Tỷ lệ có mặt 30 ngày gần nhất <span class="mo">(% người đang làm có chấm công; không tính Chủ nhật · trung bình ${tb}%)</span></div>
-      ${cotDung(cmNgay.map(x => ({ ten: x.g.slice(8) + '<span class="an-dt-nho">/' + x.g.slice(5, 7) + '</span>', gt: x.pt, nhan: x.cm ? x.pt : '', mau: x.cm ? (x.pt < tb - 10 ? '#f47230' : MAU[0]) : '#dde1dc', tip: `<b>${thu(x.g)} ${ngayVN(x.g)}</b><br>${x.cm ? `Có mặt ${x.cm}/${x.tong} người (${x.pt}%)` : 'Chưa có dữ liệu chấm công'}` })), { cao: 190 })}
-      <p class="mo" style="margin:8px 0 0;font-size:13px">Cột cam: thấp hơn trung bình trên 10 điểm. Cột xám: ngày chưa có dữ liệu từ máy chấm công.</p></div></div>
+      ${lk ? `<div class="o-so" style="cursor:pointer" onclick="location.hash='#luong'"><div class="mo">Quỹ lương ${tenLuongKy || tenKy}</div><div class="so-lon">${luongKy.length ? trieu(tongLuongKy) : '—'}</div><div class="mo">${luongKy.length ? (tang !== null ? `${tang >= 0 ? '▲' : '▼'} ${Math.abs(tang)}% so tháng trước` : `${luongKy.length} tháng có bảng lương`) : 'chưa có bảng lương'}</div></div>` : ''}</div>
+    <div class="bd-luoi" style="grid-template-columns:1fr"><div class="the bd-o"><div class="bd-tieu">Tỷ lệ có mặt ${laNam ? 'theo tháng' : 'theo ngày'} — ${tenKy} <span class="mo">(% người đang làm có chấm công; không tính Chủ nhật · bình quân ${tb}%)</span></div>
+      ${cotDung(cotCM, { cao: 190 })}<p class="mo" style="margin:8px 0 0;font-size:13px">Cột cam: thấp hơn bình quân trên 10 điểm. Cột xám: chưa có dữ liệu từ máy chấm công.</p></div></div>
     <div class="bd-luoi" style="grid-template-columns:1.4fr 1fr">
-      <div class="the bd-o"><div class="bd-tieu">Biến động nhân sự 12 tháng</div>${cotDung(bd.map(x => ({ ten: thangVN(x.t), gt: [x.vao, x.nghi], tip: `<b>Tháng ${thangVN(x.t)}</b><br>Vào mới: ${x.vao}<br>Nghỉ việc: ${x.nghi}` })), { cao: 190, chuoi: [['Vào mới', MAU[0]], ['Nghỉ việc', MAU[1]]] })}</div>
-      <div class="the bd-o"><div class="bd-tieu">Lý do vắng 30 ngày gần nhất <span class="mo">(lượt ngày)</span></div>${vongTron(vang, vang.reduce((s, x) => s + x.gt, 0), 'lượt vắng')}</div></div>
+      <div class="the bd-o"><div class="bd-tieu">Biến động nhân sự ${laNam ? 'năm ' + ky : '12 tháng'}</div>${cotDung(bd.map(x => ({ ten: thangVN(x.t), gt: [x.vao, x.nghi], tip: `<b>Tháng ${thangVN(x.t)}</b><br>Vào mới: ${x.vao}<br>Nghỉ việc: ${x.nghi}` })), { cao: 190, chuoi: [['Vào mới', MAU[0]], ['Nghỉ việc', MAU[1]]] })}</div>
+      <div class="the bd-o"><div class="bd-tieu">Lý do vắng — ${tenKy} <span class="mo">(lượt ngày)</span></div>${vongTron(vang, vang.reduce((s, x) => s + x.gt, 0), 'lượt vắng')}</div></div>
     <div class="bd-luoi" style="grid-template-columns:1fr 1fr 1fr">
-      <div class="the bd-o"><div class="bd-tieu">Loại lao động</div>${vongTron(gom(loai), dangLam.length, 'người')}</div>
-      <div class="the bd-o"><div class="bd-tieu">Quốc tịch</div>${vongTron(gom(qt), dangLam.length, 'người')}</div>
-      <div class="the bd-o"><div class="bd-tieu">Tình trạng hợp đồng</div>${vongTron([{ ten: 'Đang hiệu lực', gt: ttHD.hl, mau: '#00b894' }, { ten: 'Sắp hết hạn', gt: ttHD.sap_het, mau: '#f2a600' }, { ten: 'Đã hết hạn', gt: ttHD.het, mau: '#dc3c3d' }, { ten: 'Chưa có HĐ', gt: ttHD.chua_co, mau: MAU_XAM }], dangLam.length, 'người')}</div></div>
+      <div class="the bd-o"><div class="bd-tieu">Loại lao động <span class="mo">(cuối kỳ)</span></div>${vongTron(gom(loai), dangLam.length, 'người')}</div>
+      <div class="the bd-o"><div class="bd-tieu">Quốc tịch <span class="mo">(cuối kỳ)</span></div>${vongTron(gom(qt), dangLam.length, 'người')}</div>
+      <div class="the bd-o"><div class="bd-tieu">Tình trạng hợp đồng <span class="mo">(cuối kỳ)</span></div>${vongTron([{ ten: 'Đang hiệu lực', gt: ttHD.hl, mau: '#00b894' }, { ten: 'Sắp hết hạn', gt: ttHD.sap_het, mau: '#f2a600' }, { ten: 'Đã hết hạn', gt: ttHD.het, mau: '#dc3c3d' }, { ten: 'Chưa có HĐ', gt: ttHD.chua_co, mau: MAU_XAM }], dangLam.length, 'người')}</div></div>
     <div class="bd-luoi" style="grid-template-columns:1fr 1fr">
-      <div class="the bd-o"><div class="bd-tieu">Nhân sự theo bộ phận</div>${cotNgang(bp.map(([ten, gt]) => ({ ten, gt, so: `<b>${gt}</b> <span class="mo">người</span>`, tip: `<b>${esc(ten)}</b>: ${gt} người (${Math.round(gt / dangLam.length * 100)}%)` })))}</div>
-      <div class="the bd-o"><div class="bd-tieu">Thâm niên làm việc</div>${cotDung(tn.map(x => ({ ten: x.ten, gt: x.gt, tip: `<b>${x.ten}</b>: ${x.gt} người` })), { cao: 200 })}
+      <div class="the bd-o"><div class="bd-tieu">Nhân sự theo bộ phận <span class="mo">(cuối kỳ)</span></div>${cotNgang(bp.map(([ten, gt]) => ({ ten, gt, so: `<b>${gt}</b> <span class="mo">người</span>`, tip: `<b>${esc(ten)}</b>: ${gt} người (${Math.round(gt / (dangLam.length || 1) * 100)}%)` })))}</div>
+      <div class="the bd-o"><div class="bd-tieu">Thâm niên làm việc <span class="mo">(cuối kỳ)</span></div>${cotDung(tn.map(x => ({ ten: x.ten, gt: x.gt, tip: `<b>${x.ten}</b>: ${x.gt} người` })), { cao: 200 })}
         <p class="mo" style="margin:8px 0 0;font-size:13px">Giới tính: ${gt.map(([k, v]) => `${esc(k)} ${v}`).join(' · ')}</p></div></div>
-    ${lt.length ? `<div class="bd-luoi" style="grid-template-columns:1fr 1fr">
-      <div class="the bd-o"><div class="bd-tieu">Quỹ lương (thực lãnh) theo tháng</div>${cotDung(lt.map(x => ({ ten: thangVN(x.thang), gt: x.tong, nhan: trieu(x.tong), tip: `<b>Tháng ${thangVN(x.thang)}</b><br>Tổng thực lãnh: ${tien(x.tong)} đ<br>${x.so} người · bình quân ${tien(x.tong / x.so)} đ` })), { cao: 200 })}</div>
-      <div class="the bd-o"><div class="bd-tieu">Giờ tăng ca bình quân / người — tháng ${thangVN(d.luong_cuoi.thang)}</div>${cotNgang(tcBP.map(b => ({ ten: b.ten, gt: b.bq, so: `<b>${Math.round(b.bq)}</b> <span class="mo">giờ</span>`, tip: `<b>${esc(b.ten)}</b><br>Bình quân ${Math.round(b.bq)} giờ/người<br>Tổng ${Math.round(b.tc).toLocaleString('vi-VN')} giờ · ${b.n} người` })), MAU[1])}</div></div>` : ''}`;
-  ganTip(el);
+    ${lk ? `<div class="bd-luoi" style="grid-template-columns:1fr 1fr">
+      <div class="the bd-o"><div class="bd-tieu">Quỹ lương (thực lãnh) theo tháng${laNam ? ' — năm ' + ky : ''}</div>${lt.length ? cotDung(lt.map(x => ({ ten: thangVN(x.thang), gt: x.tong, nhan: trieu(x.tong), mau: lk.thang.includes(x.thang) && !laNam && lt.length > 1 ? MAU[2] : MAU[0], tip: `<b>Tháng ${thangVN(x.thang)}</b><br>Tổng thực lãnh: ${tien(x.tong)} đ<br>${x.so} người · bình quân ${tien(x.tong / x.so)} đ` })), { cao: 200 }) : '<div class="mo">Chưa có bảng lương trong kỳ này</div>'}</div>
+      <div class="the bd-o"><div class="bd-tieu">Giờ tăng ca bình quân / người / tháng${tenLuongKy ? ' — ' + tenLuongKy : ''}</div>${cotNgang(tcBP.map(b => ({ ten: b.ten, gt: b.bq, so: `<b>${Math.round(b.bq)}</b> <span class="mo">giờ</span>`, tip: `<b>${esc(b.ten)}</b><br>Bình quân ${Math.round(b.bq)} giờ/người/tháng<br>Tổng ${Math.round(b.tc).toLocaleString('vi-VN')} giờ · ${b.n} phiếu lương` })), MAU[1])}</div></div>` : ''}`;
+  };
+  $('#kieu').onchange = $('#thang').onchange = $('#nam').onchange = thu_(ve);
+  await ve(); ganTip(el);
 }
 
 async function trangQuanSo(el) {
