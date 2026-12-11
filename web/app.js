@@ -144,12 +144,12 @@ const TRANG = [
   { id: 'nhan-vien', ten: 'Hồ sơ nhân viên', nhom: 'Nhân sự', hien: () => co('ns_xem'), ve: trangNhanVien },
   { id: 'tai-khoan', ten: 'Tài khoản & phân quyền', nhom: 'Nhân sự', hien: () => co('tk_sua'), ve: trangTaiKhoan },
   { id: 'bang-cong', ten: 'Bảng chấm công', nhom: 'Nhân sự', hien: () => co('cong_xem'), ve: trangBangCong },
+  { id: 'kiosk', ten: '🔗 Kết nối máy chấm công', nhom: 'Nhân sự', hien: () => co('kiosk'), ve: trangKiosk },
   { id: 'luot', ten: 'Lượt quẹt & ảnh', nhom: 'Nhân sự', hien: () => co('cong_xem'), ve: trangLuot },
   { id: 'com-tong', ten: 'Cơm — tổng cho bếp', nhom: 'Nhân sự', hien: () => co('com_xem'), ve: trangComTong },
   { id: 'com-thang', ten: 'Bảng chấm cơm tháng', nhom: 'Nhân sự', hien: () => co('com_xem'), ve: trangComThang },
   { id: 'luong', ten: 'Bảng lương', nhom: 'Kế toán', hien: () => co('luong_xem'), ve: trangLuong },
   { id: 'thac-mac', ten: 'Thắc mắc lương', nhom: 'Kế toán', hien: () => co('luong_xem'), ve: trangThacMac },
-  { id: 'kiosk', ten: 'Thiết bị chấm công', nhom: 'Hệ thống', hien: () => co('kiosk'), ve: trangKiosk },
   { id: 'cau-hinh', ten: 'Cài đặt', nhom: 'Hệ thống', hien: () => co('cau_hinh'), ve: trangCauHinh },
   { id: 'nhat-ky', ten: 'Nhật ký thao tác', nhom: 'Hệ thống', hien: () => TOI.vai_tro === 'giam_doc', ve: trangNhatKy },
 ];
@@ -805,18 +805,29 @@ async function trangKiosk(el) {
     if (p === null) return '<span class="nhan vang">Đã ghép, chưa gửi dữ liệu</span>';
     return (p <= 15 && !/^Lỗi/.test(k.tinh_trang || '') ? '<span class="nhan xanh">Đang chạy</span>' : '<span class="nhan do">Mất liên lạc / lỗi</span>') + ` <span class="mo">${p < 1 ? 'vừa xong' : p < 60 ? p + ' phút trước' : p < 1440 ? Math.round(p / 60) + ' giờ trước' : esc(k.lan_cuoi)}</span>`; };
   const nut = k => `<button class="nut nho" data-g="${k.id}">${k.da_ghep ? 'Ghép lại' : 'Mã mới'}</button> <button class="nut nho do" data-x="${k.id}">Gỡ</button>`;
-  el.innerHTML = `<h1>Thiết bị chấm công</h1>
-   <div class="the"><h2 style="margin-top:0">Máy vân tay MITA → app (tự động)</h2>
+  el.innerHTML = `<h1>Kết nối máy chấm công</h1>
+   <p class="mo" style="margin-top:0">Đưa lượt chấm vào app bằng một trong 3 cách. Lượt trùng tự bỏ qua, nên dùng song song nhiều cách cũng không sao.</p>
+   <div class="luoi" style="margin-bottom:14px">
+    <a class="o-so" style="text-decoration:none;color:inherit" href="#" data-cuon="mita-tu-dong"><b>① Tự động từ máy vân tay</b><div class="mo">Chạy ngầm trên máy tính nhân sự, 5 phút/lần. Nên dùng.</div></a>
+    <a class="o-so" style="text-decoration:none;color:inherit" href="#" data-cuon="nhap-excel"><b>② Nhập file Excel</b><div class="mo">Xuất từ phần mềm MITA rồi tải lên. Dùng khi chưa cài cách ①.</div></a>
+    <a class="o-so" style="text-decoration:none;color:inherit" href="#" data-cuon="may-bang"><b>③ Máy tính bảng ở cổng</b><div class="mo">Chấm bằng mã QR và ảnh khuôn mặt.</div></a>
+   </div>
+   <div class="the" id="mita-tu-dong"><h2 style="margin-top:0">① Máy vân tay MITA → app (tự động)</h2>
     <p style="margin-top:0">Chương trình nhỏ chạy ngầm trên <b>máy tính phòng nhân sự</b>, cứ 5 phút kéo lượt chấm từ máy vân tay (qua mạng LAN) rồi đẩy lên app.</p>
     <ol style="line-height:1.7;padding-left:20px"><li>Trên máy tính phòng nhân sự: <a href="/tai/dong-bo-mita.zip" download><b>Tải chương trình đồng bộ</b></a> → giải nén ra ổ C hoặc D.</li>
      <li>Bấm <b>+ Thêm</b> bên dưới để lấy <b>mã ghép</b>. Xem <b>địa chỉ IP của máy vân tay</b>: trên máy bấm Menu → Kết nối/Comm → Mạng/Ethernet (vd 192.168.1.201).</li>
      <li>Bấm đúp <b>CAI-DAT.bat</b> → nhập mã ghép và IP máy vân tay. Xong — chương trình tự chạy mỗi khi bật máy tính.</li></ol>
     <form class="hang" id="f-mita"><input name="ten" placeholder="Tên, vd: Máy vân tay cổng" required><input type="hidden" name="loai" value="mita"><button class="nut chinh">+ Thêm</button></form>
     ${mita.length ? `<div class="cuon" style="margin-top:10px"><table><tr><th>Máy</th><th>Tình trạng</th><th>Lần gửi gần nhất</th><th>Mã ghép</th><th></th></tr>${mita.map(k => `<tr><td>${esc(k.ten)}</td><td>${tinhTrang(k)}</td><td class="mo">${esc(k.tinh_trang || '')}</td><td><b>${esc(k.ma_ghep || '')}</b></td><td>${nut(k)}</td></tr>`).join('')}</table></div>` : ''}
-    <p class="mo" style="margin-bottom:0">Máy tính phòng nhân sự tắt thì dữ liệu vẫn nằm trong máy vân tay — bật lại là tự gửi bù. Vẫn nhập tay được bằng file Excel ở mục Bảng chấm công.</p></div>
-   <div class="the"><h2 style="margin-top:0">Máy tính bảng ở cổng</h2><p style="margin-top:0">Trên máy tính bảng, mở <b>${esc(location.origin)}/kiosk.html</b> và nhập <b>mã ghép</b> bên dưới. Mỗi mã dùng một lần.</p>
+    <p class="mo" style="margin-bottom:0">Máy tính phòng nhân sự tắt thì dữ liệu vẫn nằm trong máy vân tay — bật lại là tự gửi bù. </p></div>
+   <div class="the" id="nhap-excel"><h2 style="margin-top:0">② Nhập file Excel từ phần mềm MITA</h2>
+    <p style="margin-top:0">Trong phần mềm chấm công MITA trên máy tính: tải dữ liệu từ máy vân tay → xuất báo cáo <b>Excel</b> (dạng "Vân tay": MSNV · Ngày · Giờ vào · Giờ ra, hoặc dạng nhật ký: Mã · Thời gian) → bấm nút dưới đây chọn file.</p>
+    ${co('cong_sua') ? '<button class="nut chinh" id="nhap-mita">Chọn file Excel để nhập</button>' : '<p class="mo">Bạn không có quyền sửa công nên không nhập file được.</p>'}</div>
+   <div class="the" id="may-bang"><h2 style="margin-top:0">③ Máy tính bảng ở cổng</h2><p style="margin-top:0">Trên máy tính bảng, mở <b>${esc(location.origin)}/kiosk.html</b> và nhập <b>mã ghép</b> bên dưới. Mỗi mã dùng một lần.</p>
     <form class="hang" id="f"><input name="ten" placeholder="Tên máy, vd: Cổng chính" required><button class="nut chinh">+ Thêm máy</button></form>
     ${bang.length ? `<div class="cuon" style="margin-top:10px"><table><tr><th>Máy</th><th>Trạng thái</th><th>Mã ghép</th><th></th></tr>${bang.map(k => `<tr><td>${esc(k.ten)}</td><td>${k.da_ghep ? '<span class="nhan xanh">Đang hoạt động</span>' : '<span class="nhan vang">Chờ ghép</span>'}</td><td><b>${esc(k.ma_ghep || '')}</b></td><td>${nut(k)}</td></tr>`).join('')}</table></div>` : ''}</div>`;
+  el.querySelectorAll('[data-cuon]').forEach(a => a.onclick = e => { e.preventDefault(); document.getElementById(a.dataset.cuon).scrollIntoView({ behavior: 'smooth' }); });
+  el.querySelector('#nhap-mita')?.addEventListener('click', thu_(() => nhapMITA(() => bao('Đã nhập — xem ở Bảng chấm công / Lượt quẹt'))));
   el.querySelectorAll('#f,#f-mita').forEach(f => f.onsubmit = thu_(async e => { e.preventDefault(); await api('kiosk', Object.fromEntries(new FormData(e.target))); trangKiosk(el); }));
   el.querySelectorAll('[data-g],[data-x]').forEach(b => b.onclick = thu_(async () => { if (b.dataset.x && !confirm('Gỡ thiết bị này? Nó sẽ không gửi được dữ liệu nữa.')) return; if (b.dataset.g && !confirm('Tạo mã ghép mới? Thiết bị đang chạy sẽ bị ngắt cho tới khi ghép lại.')) return; await api('kiosk', b.dataset.x ? { id: +b.dataset.x, xoa: true } : { id: +b.dataset.g }); trangKiosk(el); }));
 }

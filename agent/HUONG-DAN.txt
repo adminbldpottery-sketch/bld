@@ -4,12 +4,12 @@ DONG BO MAY VAN TAY MITA -> APP CHAM CONG BANG LANG DA
 Can: may tinh phong nhan su (Windows) cam mang CHUNG voi may van tay, co Internet.
 
 1. Giai nen thu muc nay ra o C hoac D (vd D:\dong-bo-mita). Khong de trong Downloads.
-2. Trong app: He thong -> Thiet bi cham cong -> May van tay MITA -> + Them -> ghi lai MA GHEP 6 so.
+2. Trong app: Nhan su -> Ket noi may cham cong -> May van tay MITA -> + Them -> ghi lai MA GHEP 6 so.
 3. Tren may van tay: Menu -> Ket noi / Comm -> Mang / Ethernet -> ghi lai DIA CHI IP (vd 192.168.1.201).
 4. Bam dup CAI-DAT.bat -> Enter (giu dia chi app) -> nhap IP may van tay -> Comm Key (khong co thi Enter) -> ma ghep.
 5. Xong. Chuong trinh tu chay ngam moi khi bat may tinh, cu 5 phut gui 1 lan.
 
-Kiem tra:  app -> Thiet bi cham cong: "Dang chay · x phut truoc".
+Kiem tra:  app -> Nhan su -> Ket noi may cham cong: "Dang chay · x phut truoc".
 Gui ngay:  bam dup DONG-BO-NGAY.bat
 Nhat ky:   nhat-ky.txt
 Go bo:     GO-CAI-DAT.bat

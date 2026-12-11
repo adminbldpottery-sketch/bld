@@ -133,7 +133,7 @@ def dong_bo(c):
 def lenh_ghep():
     c = doc_ch()
     print('=== GHÉP CHƯƠNG TRÌNH ĐỒNG BỘ VỚI APP CHẤM CÔNG ===')
-    print('Lấy mã ghép trong app: Hệ thống → Thiết bị chấm công → Máy vân tay MITA → + Thêm\n')
+    print('Lấy mã ghép trong app: Nhân sự → Kết nối máy chấm công → Máy vân tay MITA → + Thêm\n')
     dia_chi = input(f'Địa chỉ app [{c.get("app", "dia_chi", fallback=APP_MAC_DINH)}]: ').strip()
     if dia_chi:
         c.set('app', 'dia_chi', dia_chi)

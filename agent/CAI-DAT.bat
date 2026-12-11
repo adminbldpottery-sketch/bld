@@ -21,6 +21,6 @@ dong-bo-mita.exe mot-lan
 start "" wscript.exe "%~dp0chay-an.vbs"
 echo.
 echo XONG. Chuong trinh dang chay ngam, cu 5 phut gui du lieu len app.
-echo Xem tinh trang trong app: He thong - Thiet bi cham cong.
+echo Xem tinh trang trong app: Nhan su - Ket noi may cham cong.
 echo Nhat ky: %~dp0nhat-ky.txt
 pause
