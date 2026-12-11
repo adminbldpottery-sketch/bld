@@ -2,7 +2,7 @@
 // Giao diện tĩnh ở ../web; chỉ /api/* chạy qua file này.
 import {
   datDB, all, one, run, prep, batch, bayGio, homNay, congNgay, phut, Loi, sai, cam, json, ngauNhien, sha256, hmac, maSo,
-  bamMK, dungMK, cauHinh, datCauHinh, ghiNhatKy, VAI_TRO, coQuyen, chan, phamVi, locBoPhan, trongPhamVi,
+  bamMK, dungMK, cauHinh, datCauHinh, ghiNhatKy, VAI_TRO, vaiCaoHon, coQuyen, chan, phamVi, locBoPhan, trongPhamVi,
 } from './nen.js';
 import { bangThang, tinhHomNay, suatCom } from './cong.js';
 
@@ -236,7 +236,7 @@ async function xuLy(req, env, url) {
   if (dd === '/api/thong-bao/thu-hoi' && m === 'POST') {
     chan(toi, 'tb_gui');
     const t = await one('select * from thong_bao where id=?', body.id); if (!t) throw sai('Không tìm thấy thông báo');
-    if (t.nguoi !== toi.id && toi.vai_tro !== 'giam_doc') throw cam('Chỉ người gửi hoặc Giám đốc được thu hồi');
+    if (t.nguoi !== toi.id && !['giam_doc', 'quan_ly_xuong'].includes(toi.vai_tro)) throw cam('Chỉ người gửi, Giám đốc hoặc Quản lý xưởng được thu hồi');
     await run('update thong_bao set thu_hoi=? where id=?', body.khoi_phuc ? 0 : 1, t.id);
     await ghiNhatKy(toi.id, body.khoi_phuc ? 'thong_bao_khoi_phuc' : 'thong_bao_thu_hoi', { id: t.id, tieu_de: t.tieu_de });
     return { ok: true };
@@ -343,7 +343,7 @@ async function xuLy(req, env, url) {
     if (q.get('bo_phan')) { sql += ' and bo_phan=?'; p.push(q.get('bo_phan')); }
     const rows = await all(sql + ' order by bo_phan, ma', ...p);
     const xemTK = coQuyen(toi, 'tk_sua');
-    return rows.map(r => { const { mat_khau, ...x } = r; x.da_kich_hoat = !!mat_khau; if (!xemTK) { delete x.ma_kich_hoat; } if (['quan_ly', 'quan_ly_xuong'].includes(toi.vai_tro)) { delete x.cccd; delete x.so_bhxh; } return x; });
+    return rows.map(r => { const { mat_khau, ...x } = r; x.da_kich_hoat = !!mat_khau; if (!xemTK) { delete x.ma_kich_hoat; } if (toi.vai_tro === 'quan_ly') { delete x.cccd; delete x.so_bhxh; } return x; });
   }
   if (dd === '/api/bo-phan') {
     const l = locBoPhan(toi);
@@ -382,8 +382,8 @@ async function xuLy(req, env, url) {
     const doi = {};
     if (body.vai_tro !== undefined && body.vai_tro !== nv.vai_tro) {
       if (!VAI_TRO[body.vai_tro]) throw sai('Vai trò không hợp lệ');
-      if (toi.vai_tro !== 'giam_doc' && (['giam_doc', 'quan_ly_xuong', 'nhan_su', 'ke_toan'].includes(body.vai_tro) || ['giam_doc', 'quan_ly_xuong', 'nhan_su', 'ke_toan'].includes(nv.vai_tro)))
-        throw cam('Chỉ giám đốc được giao/thu hồi vai trò Giám đốc, Quản lý xưởng, Nhân sự, Kế toán');
+      const cao = vaiCaoHon(toi);
+      if (cao.includes(body.vai_tro) || cao.includes(nv.vai_tro)) throw cam('Bạn không được giao/thu hồi vai trò ' + cao.map(v => VAI_TRO[v].ten).join(', '));
       doi.vai_tro = body.vai_tro;
       if ((body.vai_tro === 'nhan_vien') !== (nv.vai_tro === 'nhan_vien')) { doi.mat_khau = null; doi.ma_kich_hoat = maSo(); }  // đổi loại mật khẩu → kích hoạt lại
     }
@@ -391,8 +391,8 @@ async function xuLy(req, env, url) {
     if (body.cho_cham_dt !== undefined) doi.cho_cham_dt = body.cho_cham_dt ? 1 : 0;
     if (body.cham_ngoai !== undefined) doi.cham_ngoai = body.cham_ngoai ? 1 : 0;
     if (body.go_may) doi.may_dt = null;
-    if (body.cap_lai && toi.vai_tro !== 'giam_doc' && ['giam_doc', 'quan_ly_xuong', 'nhan_su', 'ke_toan'].includes(nv.vai_tro))
-      throw cam('Chỉ giám đốc được cấp lại mật khẩu cho tài khoản Giám đốc, Quản lý xưởng, Nhân sự, Kế toán');
+    if (body.cap_lai && nv.id !== toi.id && vaiCaoHon(toi).includes(nv.vai_tro))
+      throw cam('Bạn không được cấp lại mật khẩu cho tài khoản ' + VAI_TRO[nv.vai_tro].ten);
     if (body.cap_lai) { doi.mat_khau = null; doi.ma_kich_hoat = maSo(); doi.sai_so = 0; doi.khoa_den = null; }
     const k = Object.keys(doi);
     if (k.length) await run(`update nhan_vien set ${k.map(x => x + '=?').join(',')} where id=?`, ...k.map(x => doi[x]), nv.id);

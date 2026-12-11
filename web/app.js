@@ -245,7 +245,7 @@ async function trangGuiTB(el) {
     el.querySelector('#ds').innerHTML = ds.length ? `<div class="cuon"><table><tr><th>Lúc gửi</th><th>Tiêu đề</th><th>Gửi cho</th><th>Người gửi</th><th class="so">Đã xem</th><th></th></tr>
       ${ds.map(t => `<tr style="${t.thu_hoi ? 'opacity:.5' : ''}"><td>${esc(ngayGio(t.tao_luc))}</td><td>${t.quan_trong ? '<span class="nhan do">!</span> ' : ''}${esc(t.tieu_de)}${t.thu_hoi ? ' <span class="nhan">Đã thu hồi</span>' : ''}</td>
         <td>${esc(guiCho(t.gui_cho))}</td><td>${esc(t.nguoi_gui || '')}</td><td class="so"><a href="#" data-xem="${t.id}">${t.so_doc}/${t.so_nhan}</a></td>
-        <td>${t.nguoi === TOI.id || TOI.vai_tro === 'giam_doc' ? `<button class="nut nho" data-th="${t.id}" data-kp="${t.thu_hoi ? 1 : ''}">${t.thu_hoi ? 'Khôi phục' : 'Thu hồi'}</button>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="mo">Chưa gửi thông báo nào.</p>';
+        <td>${t.nguoi === TOI.id || ['giam_doc', 'quan_ly_xuong'].includes(TOI.vai_tro) ? `<button class="nut nho" data-th="${t.id}" data-kp="${t.thu_hoi ? 1 : ''}">${t.thu_hoi ? 'Khôi phục' : 'Thu hồi'}</button>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="mo">Chưa gửi thông báo nào.</p>';
     el.querySelectorAll('[data-th]').forEach(b => b.onclick = thu_(async () => {
       if (!b.dataset.kp && !confirm('Thu hồi thông báo này? Nhân viên sẽ không thấy nữa.')) return;
       await api('thong-bao/thu-hoi', { id: +b.dataset.th, khoi_phuc: !!b.dataset.kp }); veDS();
@@ -493,7 +493,7 @@ function suaNV(nv, xong) {
 // ----- tài khoản & phân quyền -----
 const VAI_MO = {
   giam_doc: ['Toàn quyền', 'Mọi việc · giao vai trò Nhân sự/Kế toán · duyệt & phát hành phiếu lương · xem nhật ký thao tác'],
-  quan_ly_xuong: ['Quản đốc toàn xưởng', 'Cấp tài khoản & phân quyền (cùng Giám đốc) · xem toàn xưởng: điểm danh · báo cơm · tăng ca · duyệt phép · quân số · bảng công. Không xem lương, CCCD'],
+  quan_ly_xuong: ['Quản đốc toàn xưởng', 'Toàn quyền sau Giám đốc: hồ sơ NV · chấm công & sửa công · lương · cơm · phép · thiết bị · cài đặt · giao vai trò Nhân sự/Kế toán. Riêng Giám đốc: phát hành phiếu lương, xem nhật ký'],
   nhan_su: ['Phòng HCNS', 'Hồ sơ NV · chấm công & sửa công · nhập máy MITA · duyệt phép · cơm · máy tính bảng · cài đặt. Không xem lương'],
   ke_toan: ['Phòng Kế toán', 'Xem công & cơm · nhập bảng lương · gửi GĐ duyệt · in phiếu lương · trả lời thắc mắc lương. Không sửa công'],
   quan_ly: ['Tổ trưởng / Quản đốc', 'Chỉ bộ phận được giao: điểm danh · báo cơm · đặt cơm thay NV · tăng ca · duyệt phép · quân số · xem bảng công. Không xem lương, CCCD'],
@@ -503,7 +503,7 @@ const VAI_QT = ['giam_doc', 'quan_ly_xuong', 'nhan_su', 'ke_toan'];
 async function trangTaiKhoan(el) {
   el.innerHTML = `<h1>Tài khoản & phân quyền</h1>
    <details class="the khong-in"><summary style="cursor:pointer;font-weight:600">Mỗi vai trò được làm gì?</summary><div class="cuon" style="margin-top:10px"><table>${Object.entries(VAI_MO).map(([k, [ai, lam]]) => `<tr><td style="white-space:nowrap"><b>${VAI[k]}</b><div class="mo">${ai}</div></td><td>${lam}</td></tr>`).join('')}</table></div>
-   <p class="mo" style="margin-bottom:0">Chỉ Giám đốc và Quản lý xưởng vào được trang này. Giám đốc giao mọi vai trò; Quản lý xưởng giao được Quản lý bộ phận và Nhân viên. Mọi thay đổi được ghi nhật ký.</p></details>
+   <p class="mo" style="margin-bottom:0">Chỉ Giám đốc và Quản lý xưởng vào được trang này. Giám đốc giao mọi vai trò; Quản lý xưởng giao được Nhân sự, Kế toán, Quản lý bộ phận và Nhân viên. Mọi thay đổi được ghi nhật ký.</p></details>
    <div class="hang khong-in" style="margin-bottom:12px"><input id="tim" placeholder="Tìm mã, tên…"><select id="loc"><option value="qt">Tài khoản quản lý & quản trị</option><option value="">Tất cả nhân viên</option><option value="chua">Chưa kích hoạt</option></select>${await oBoPhan('bp')}<span class="gian"></span>
    <button class="nut chinh" id="cap">+ Cấp tài khoản / giao quyền</button><button class="nut" id="in-kh">In phiếu kích hoạt</button><button class="nut" id="qr-app">Mã QR vào app</button><button class="nut" id="in-hd">In hướng dẫn cài app</button></div><div id="kq"></div>`;
   let ds = [];
@@ -537,7 +537,8 @@ async function trangTaiKhoan(el) {
 }
 function phanQuyen(nv, xong) {
   const laGD = TOI.vai_tro === 'giam_doc', pv = JSON.parse(nv.pham_vi || '[]');
-  const duocGiao = k => laGD || (!VAI_QT.includes(k) && !VAI_QT.includes(nv.vai_tro));
+  const cao = laGD ? [] : TOI.vai_tro === 'quan_ly_xuong' ? ['giam_doc', 'quan_ly_xuong'] : VAI_QT;
+  const duocGiao = k => !cao.includes(k) && !cao.includes(nv.vai_tro);
   hop(`<h2>${esc(nv.ma)} – ${esc(nv.ho_ten)}</h2><div class="mo" style="margin:-6px 0 12px">${esc(nv.bo_phan || '')} · ${nv.da_kich_hoat ? 'Tài khoản đang dùng' : nv.ma_kich_hoat ? 'Chờ kích hoạt, mã ' + esc(nv.ma_kich_hoat) : 'Chưa cấp tài khoản'}</div>
    <form id="pq"><div style="display:grid;gap:8px">${Object.entries(VAI_MO).map(([k, [ai, lam]]) => `<label class="the" style="margin:0;padding:10px 12px;display:flex;gap:10px;cursor:pointer;${duocGiao(k) ? '' : 'opacity:.45'}"><input type="radio" name="vai_tro" value="${k}" ${nv.vai_tro === k ? 'checked' : ''} ${duocGiao(k) ? '' : 'disabled'}><span><b>${VAI[k]}</b> <span class="mo">· ${ai}</span><div class="mo">${lam}</div></span></label>`).join('')}</div>
    <div id="khung-pv" class="the" style="margin-top:10px"><b>Bộ phận được quản lý</b><div class="mo">Quản lý chỉ thấy và thao tác trên nhân viên của các bộ phận được tích.</div><div id="ds-bp" class="luoi" style="grid-template-columns:repeat(auto-fill,minmax(170px,1fr));margin-top:8px">Đang tải…</div></div>

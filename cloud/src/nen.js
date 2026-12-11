@@ -60,14 +60,16 @@ export const ghiNhatKy = (nv_id, viec, chi_tiet) => run('insert into nhat_ky(nv_
 // Giám đốc: tất cả. Quản lý: chỉ các bộ phận trong pham_vi.
 export const VAI_TRO = {
   giam_doc: { ten: 'Giám đốc', quyen: ['*'] },
-  // Quản lý xưởng: cấp tài khoản & phân quyền (cùng Giám đốc), xem toàn xưởng
-  quan_ly_xuong: { ten: 'Quản lý xưởng', quyen: ['ns_xem', 'tk_sua', 'cong_xem', 'phep_duyet', 'com_xem', 'com_sua', 'tb_gui'] },
+  // Quản lý xưởng: toàn quyền sau Giám đốc. Riêng Giám đốc: phát hành phiếu lương, xem nhật ký, giao/thu hồi vai trò Giám đốc & Quản lý xưởng
+  quan_ly_xuong: { ten: 'Quản lý xưởng', quyen: ['ns_xem', 'ns_sua', 'tk_sua', 'cong_xem', 'cong_sua', 'phep_duyet', 'com_xem', 'com_sua', 'luong_xem', 'luong_sua', 'kiosk', 'cau_hinh', 'tb_gui'] },
   nhan_su: { ten: 'Nhân sự (HCNS)', quyen: ['ns_xem', 'ns_sua', 'cong_xem', 'cong_sua', 'phep_duyet', 'com_xem', 'com_sua', 'kiosk', 'cau_hinh', 'tb_gui'] },
   ke_toan: { ten: 'Kế toán', quyen: ['ns_xem', 'cong_xem', 'com_xem', 'luong_xem', 'luong_sua'] },
   quan_ly: { ten: 'Quản lý bộ phận', quyen: ['ns_xem', 'cong_xem', 'phep_duyet', 'com_xem', 'com_sua', 'tb_gui'] },
   nhan_vien: { ten: 'Nhân viên', quyen: [] },
 };
 // luong_duyet (phát hành phiếu lương), vai trò cấp cao: chỉ giám đốc
+// vai trò mà người này KHÔNG được giao/thu hồi/cấp lại mật khẩu
+export const vaiCaoHon = toi => toi.vai_tro === 'giam_doc' ? [] : toi.vai_tro === 'quan_ly_xuong' ? ['giam_doc', 'quan_ly_xuong'] : ['giam_doc', 'quan_ly_xuong', 'nhan_su', 'ke_toan'];
 export function coQuyen(toi, q) {
   if (!toi) return false;
   const ds = (VAI_TRO[toi.vai_tro] || VAI_TRO.nhan_vien).quyen;
