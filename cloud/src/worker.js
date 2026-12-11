@@ -493,6 +493,24 @@ async function xuLy(req, env, url) {
     return { ok: true, ma_kich_hoat: doi.ma_kich_hoat };
   }
 
+  // ---- bảng điều khiển cho ban giám đốc ----
+  if (dd === '/api/tong-quan') {
+    chan(toi, 'ns_xem'); chan(toi, 'cong_xem');
+    const nay = homNay(), tu30 = congNgay(nay, -34), l = locBoPhan(toi), lN = l.sql.replaceAll('bo_phan', 'n.bo_phan');
+    const nv = await all(`select id, bo_phan, loai_ld, quoc_tich, gioi_tinh, ngay_vao, ngay_nghi from nhan_vien where 1${l.sql}`, ...l.p);
+    const ids = new Set(nv.map(x => x.id));
+    const coMat = (await all('select substr(luc,1,10) ngay, nv_id from luot_cham where luc >= ? group by 1, 2', tu30)).filter(r => ids.has(r.nv_id));
+    const nghi = (await all('select ngay, nv_id, ma from nghi where ngay >= ?', tu30)).filter(r => ids.has(r.nv_id));
+    const hd = (await all('select nv_id, loai, tu_ngay, den_ngay, cham_dut from hop_dong order by tu_ngay')).filter(r => ids.has(r.nv_id));
+    const r = { hom_nay: nay, nv, co_mat: coMat, nghi, hd, don_cho: (await one("select count(*) n from don_phep where trang_thai='cho'")).n };
+    if (coQuyen(toi, 'luong_xem')) {
+      r.luong_thang = await all(`select p.thang, sum(p.thuc_lanh) tong, count(*) so from phieu_luong p join nhan_vien n on n.id=p.nv_id where 1${lN} group by p.thang order by p.thang`, ...l.p);
+      const cuoi = r.luong_thang.at(-1)?.thang;
+      if (cuoi) r.luong_cuoi = { thang: cuoi, ds: (await all(`select n.bo_phan, p.du_lieu, p.thuc_lanh from phieu_luong p join nhan_vien n on n.id=p.nv_id where p.thang=?${lN}`, cuoi, ...l.p))
+        .map(x => { const d = json(x.du_lieu, {}); return { bo_phan: x.bo_phan, tc: (+d['Giờ tăng ca thường'] || 0) + (+d['Giờ tăng ca CN'] || 0), thuc_lanh: x.thuc_lanh }; }) };
+    }
+    return r;
+  }
   // ---- quân số hôm nay ----
   if (dd === '/api/quan-so') {
     chan(toi, 'cong_xem');
