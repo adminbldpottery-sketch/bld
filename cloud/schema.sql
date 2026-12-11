@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS nhan_vien (
   ca TEXT DEFAULT 'C0730',                 -- giờ vào ca: C0700 | C0715 | C0730
   -- tài khoản
   vai_tro TEXT DEFAULT 'nhan_vien',        -- giam_doc | nhan_su | ke_toan | quan_ly | nhan_vien
-  pham_vi TEXT DEFAULT '[]',               -- quản lý: danh sách bộ phận được quản lý (JSON)
+  pham_vi TEXT DEFAULT '[]',               -- quản lý: danh sách bộ phận được quản lý (JSON); có "*" = toàn công ty
+  quyen_them TEXT,                         -- quyền kiêm nhiệm ngoài vai trò chính (JSON mảng mã quyền)
   mat_khau TEXT,                           -- băm PBKDF2; NV dùng PIN 6 số, vai trò khác dùng mật khẩu ≥ 8 ký tự
   ma_kich_hoat TEXT,                       -- HCNS cấp để NV tự đặt PIN lần đầu
   sai_so INTEGER DEFAULT 0, khoa_den TEXT,

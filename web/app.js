@@ -13,7 +13,7 @@ const thu = iso => THU[new Date(iso + 'T00:00:00Z').getUTCDay()];
 const MON = { man: 'Mặn', chay: 'Chay', bun: 'Bún', khong: 'Không ăn' };
 const MA_NGHI = { PN: 'Phép năm', PN2: 'Phép năm ½', CP: 'Có phép', CP2: 'Có phép ½', KP: 'Không phép', KP2: 'Không phép ½', BN: 'Báo nghỉ', QBT: 'Quên bấm thẻ', OM: 'Ốm', L: 'Lễ' };
 const VAI = { giam_doc: 'Giám đốc', quan_ly_xuong: 'Quản lý xưởng', nhan_su: 'Nhân sự (HCNS)', ke_toan: 'Kế toán', quan_ly: 'Quản lý bộ phận', nhan_vien: 'Nhân viên' };
-let TOI = null, CTY = '', BUA = [], TB_MOI = 0;
+let TOI = null, CTY = '', BUA = [], TB_MOI = 0, VAI_Q = {};
 
 // ---------------- gọi máy chủ ----------------
 async function api(duong, du_lieu) {
@@ -85,7 +85,7 @@ function inHuongDanCai() {
 
 // ---------------- đăng nhập ----------------
 async function batDau() {
-  try { const j = await api('toi'); TOI = j.toi; CTY = j.cong_ty; BUA = j.bua_an; TB_MOI = j.tb_moi || 0; } catch { TOI = null; }
+  try { const j = await api('toi'); TOI = j.toi; CTY = j.cong_ty; BUA = j.bua_an; TB_MOI = j.tb_moi || 0; VAI_Q = j.vai_quyen || {}; } catch { TOI = null; }
   if (!TOI) return manDangNhap();
   $('#dang-nhap').innerHTML = ''; $('#khung').classList.remove('an'); $('#dau-dt').style.removeProperty('display');
   veMenu(); diToi(); nhacThongBao();
@@ -217,7 +217,7 @@ async function trangThongBao(el) {
 }
 
 async function trangGuiTB(el) {
-  const bp = (await api('bo-phan')).map(b => b.bo_phan).filter(Boolean), qlbp = TOI.vai_tro === 'quan_ly';
+  const bp = (await api('bo-phan')).map(b => b.bo_phan).filter(Boolean), qlbp = TOI.vai_tro === 'quan_ly' && !TOI.pham_vi.includes('*');
   const dsBP = qlbp ? bp.filter(b => TOI.pham_vi.includes(b)) : bp;
   el.innerHTML = `<h1>Gửi thông báo</h1>
    <form class="the" id="f"><div class="hang" style="flex-direction:column;align-items:stretch">
@@ -500,6 +500,13 @@ const VAI_MO = {
   nhan_vien: ['Công nhân, nhân viên', 'Chỉ dữ liệu của mình: đặt cơm · xem công · xem phiếu lương · xin phép · chấm công điện thoại (nếu bật)'],
 };
 const VAI_QT = ['giam_doc', 'quan_ly_xuong', 'nhan_su', 'ke_toan'];
+const TEN_QUYEN = {
+  ns_xem: 'Xem hồ sơ nhân viên', ns_sua: 'Sửa hồ sơ, nhập nhân viên', tk_sua: 'Cấp tài khoản & phân quyền',
+  cong_xem: 'Xem chấm công, điểm danh, quân số', cong_sua: 'Sửa công, nhập file MITA', phep_duyet: 'Duyệt nghỉ phép',
+  com_xem: 'Xem cơm, bảng cơm', com_sua: 'Báo / sửa cơm thay nhân viên', luong_xem: 'Xem bảng lương, thắc mắc lương', luong_sua: 'Nhập / sửa bảng lương',
+  tb_gui: 'Gửi thông báo', kiosk: 'Kết nối máy chấm công', cau_hinh: 'Cài đặt hệ thống',
+};
+const pvChu = x => { const pv = JSON.parse(x.pham_vi || '[]'); return pv.includes('*') ? 'Toàn công ty' : pv.join(', '); };
 async function trangTaiKhoan(el) {
   el.innerHTML = `<h1>Tài khoản & phân quyền</h1>
    <details class="the khong-in"><summary style="cursor:pointer;font-weight:600">Mỗi vai trò được làm gì?</summary><div class="cuon" style="margin-top:10px"><table>${Object.entries(VAI_MO).map(([k, [ai, lam]]) => `<tr><td style="white-space:nowrap"><b>${VAI[k]}</b><div class="mo">${ai}</div></td><td>${lam}</td></tr>`).join('')}</table></div>
@@ -511,8 +518,8 @@ async function trangTaiKhoan(el) {
   const ve = () => {
     const l = loc(); l.sort((a, b) => Object.keys(VAI).indexOf(a.vai_tro) - Object.keys(VAI).indexOf(b.vai_tro) || a.ma.localeCompare(b.ma));
     $('#kq').innerHTML = `<div class="mo" style="margin-bottom:6px">${l.length} người</div><div class="cuon"><table><tr><th>Mã</th><th>Họ tên</th><th>Bộ phận</th><th>Vai trò</th><th>Phạm vi quản lý</th><th>Tài khoản</th><th></th></tr>
-     ${l.map(x => `<tr><td>${esc(x.ma)}</td><td>${esc(x.ho_ten)}</td><td>${esc(x.bo_phan || '')}</td><td><span class="nhan ${x.vai_tro === 'nhan_vien' ? '' : VAI_QT.includes(x.vai_tro) ? 'do' : 'lam'}">${esc(VAI[x.vai_tro])}</span></td>
-       <td>${x.vai_tro === 'quan_ly' ? (JSON.parse(x.pham_vi || '[]').map(esc).join(', ') || '<span class="nhan vang">Chưa giao bộ phận</span>') : x.vai_tro === 'nhan_vien' ? '' : '<span class="mo">Toàn công ty</span>'}</td>
+     ${l.map(x => `<tr><td>${esc(x.ma)}</td><td>${esc(x.ho_ten)}</td><td>${esc(x.bo_phan || '')}</td><td><span class="nhan ${x.vai_tro === 'nhan_vien' ? '' : VAI_QT.includes(x.vai_tro) ? 'do' : 'lam'}">${esc(VAI[x.vai_tro])}</span>${JSON.parse(x.quyen_them || '[]').length ? ` <span class="nhan vang" title="${esc(JSON.parse(x.quyen_them).map(q => TEN_QUYEN[q] || q).join(', '))}">+${JSON.parse(x.quyen_them).length} quyền kiêm</span>` : ''}</td>
+       <td>${x.vai_tro === 'quan_ly' ? (esc(pvChu(x)) || '<span class="nhan vang">Chưa giao bộ phận</span>') : x.vai_tro === 'nhan_vien' ? '' : '<span class="mo">Toàn công ty</span>'}</td>
        <td>${x.da_kich_hoat ? '<span class="nhan xanh">Đang dùng</span>' : x.ma_kich_hoat ? `Mã kích hoạt: <b>${esc(x.ma_kich_hoat)}</b>` : '<span class="nhan">Chưa cấp</span>'}</td>
        <td><button class="nut nho" data-pq="${x.id}">Phân quyền</button></td></tr>`).join('') || '<tr><td colspan="7" class="mo">Không có ai</td></tr>'}</table></div>`;
     $('#kq').querySelectorAll('[data-pq]').forEach(b => b.onclick = () => phanQuyen(ds.find(x => x.id === +b.dataset.pq), tai));
@@ -541,18 +548,43 @@ function phanQuyen(nv, xong) {
   const duocGiao = k => !cao.includes(k) && !cao.includes(nv.vai_tro);
   hop(`<h2>${esc(nv.ma)} – ${esc(nv.ho_ten)}</h2><div class="mo" style="margin:-6px 0 12px">${esc(nv.bo_phan || '')} · ${nv.da_kich_hoat ? 'Tài khoản đang dùng' : nv.ma_kich_hoat ? 'Chờ kích hoạt, mã ' + esc(nv.ma_kich_hoat) : 'Chưa cấp tài khoản'}</div>
    <form id="pq"><div style="display:grid;gap:8px">${Object.entries(VAI_MO).map(([k, [ai, lam]]) => `<label class="the" style="margin:0;padding:10px 12px;display:flex;gap:10px;cursor:pointer;${duocGiao(k) ? '' : 'opacity:.45'}"><input type="radio" name="vai_tro" value="${k}" ${nv.vai_tro === k ? 'checked' : ''} ${duocGiao(k) ? '' : 'disabled'}><span><b>${VAI[k]}</b> <span class="mo">· ${ai}</span><div class="mo">${lam}</div></span></label>`).join('')}</div>
-   <div id="khung-pv" class="the" style="margin-top:10px"><b>Bộ phận được quản lý</b><div class="mo">Quản lý chỉ thấy và thao tác trên nhân viên của các bộ phận được tích.</div><div id="ds-bp" class="luoi" style="grid-template-columns:repeat(auto-fill,minmax(170px,1fr));margin-top:8px">Đang tải…</div></div>
+   <div id="khung-pv" class="the" style="margin-top:10px"><b>Bộ phận được quản lý</b><div class="mo">Quản lý chỉ thấy và thao tác trên nhân viên của các bộ phận được tích.</div><label style="display:block;margin-top:6px"><input type="checkbox" name="pv_tat" ${pv.includes('*') ? 'checked' : ''}> <b>Toàn công ty</b> (mọi bộ phận)</label><div id="ds-bp" class="luoi" style="grid-template-columns:repeat(auto-fill,minmax(170px,1fr));margin-top:8px">Đang tải…</div></div>
+   <div id="khung-q" class="the" style="margin-top:10px"><b>Quyền kiêm nhiệm</b> <span class="mo">— một người nhiều quyền</span><div class="mo">Tick thêm quyền ngoài vai trò chính. Ô đã tick sẵn và mờ là quyền vai trò chính đã có.</div>
+    <div class="hang" style="margin:8px 0;gap:6px"><span class="mo">Tick nhanh:</span>${['nhan_su', 'ke_toan', 'quan_ly_xuong'].map(k => `<button type="button" class="nut nho" data-kiem="${k}">Kiêm ${esc(VAI[k])}</button>`).join('')}<button type="button" class="nut nho" data-kiem="">Bỏ hết</button></div>
+    <div class="luoi" style="grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 12px">${Object.entries(TEN_QUYEN).map(([k, t]) => `<label class="o-q"><input type="checkbox" name="qt" value="${k}" ${JSON.parse(nv.quyen_them || '[]').includes(k) ? 'checked' : ''}> ${esc(t)}</label>`).join('')}</div>
+    <div class="mo" id="q-ghi" style="margin-top:6px"></div></div>
    <div style="margin-top:10px;display:grid;gap:6px"><label><input type="checkbox" name="cho_cham_dt" ${nv.cho_cham_dt ? 'checked' : ''}> Được chấm công bằng điện thoại</label><label><input type="checkbox" name="cham_ngoai" ${nv.cham_ngoai ? 'checked' : ''}> Được chấm ngoài công ty (GPS, chờ duyệt)</label></div></form>
    <div class="hang" style="margin-top:14px"><button class="nut chinh" id="luu">Lưu phân quyền</button><button class="nut" id="cap">${nv.ma_kich_hoat || nv.da_kich_hoat ? 'Cấp lại mã kích hoạt' : 'Cấp mã kích hoạt'}</button>${nv.may_dt ? '<button class="nut" id="go">Gỡ điện thoại đã gắn</button>' : ''}<span class="gian"></span><button class="nut" data-dong>Đóng</button></div>`, async d => {
     const q = s => d.querySelector(s), f = q('#pq');
-    const hienPV = () => q('#khung-pv').classList.toggle('an', f.vai_tro.value !== 'quan_ly');
-    f.querySelectorAll('[name=vai_tro]').forEach(r => r.onchange = hienPV); hienPV();
+    const toiCo = k => co(k), daChon = new Set(JSON.parse(nv.quyen_them || '[]'));
+    const vaiCo = k => { const v = VAI_Q[f.vai_tro.value] || []; return v.includes('*') || v.includes(k); };
+    const hienPV = () => {
+      const vai = f.vai_tro.value;
+      q('#khung-pv').classList.toggle('an', vai !== 'quan_ly');
+      q('#ds-bp').classList.toggle('an', f.pv_tat.checked);
+      const khongKiem = vai === 'nhan_vien' || vai === 'giam_doc' || (vai === 'quan_ly' && !f.pv_tat.checked);
+      q('#q-ghi').textContent = vai === 'nhan_vien' ? 'Nhân viên thường (đăng nhập bằng PIN) không kiêm quyền quản lý — đổi vai trò chính sang Quản lý bộ phận trở lên.' : vai === 'giam_doc' ? 'Giám đốc đã có toàn quyền.' : khongKiem ? 'Quản lý bộ phận muốn kiêm quyền thì tích "Toàn công ty" ở trên (lương, sửa công, cài đặt… áp dụng cho cả công ty).' : '';
+      f.querySelectorAll('[name=qt]').forEach(c => {
+        const coSan = vaiCo(c.value);
+        c.checked = coSan || (!khongKiem && daChon.has(c.value));
+        c.disabled = coSan || khongKiem || !toiCo(c.value);
+        c.parentElement.style.opacity = c.disabled ? '.5' : '';
+      });
+      q('#khung-q').querySelectorAll('[data-kiem]').forEach(b => b.disabled = khongKiem);
+    };
+    f.querySelectorAll('[name=qt]').forEach(c => c.onchange = () => c.checked ? daChon.add(c.value) : daChon.delete(c.value));
+    q('#khung-q').querySelectorAll('[data-kiem]').forEach(b => b.onclick = () => {
+      if (!b.dataset.kiem) daChon.clear(); else (VAI_Q[b.dataset.kiem] || []).forEach(k => toiCo(k) && !vaiCo(k) && daChon.add(k));
+      hienPV();
+    });
+    f.querySelectorAll('[name=vai_tro]').forEach(r => r.onchange = hienPV); f.pv_tat.onchange = hienPV; hienPV();
     const bp = await api('bo-phan'); q('#ds-bp').innerHTML = bp.map(b => `<label><input type="checkbox" name="pv" value="${esc(b.bo_phan)}" ${pv.includes(b.bo_phan) ? 'checked' : ''}> ${esc(b.bo_phan)} <span class="mo">(${b.so})</span></label>`).join('');
     const gui = async them => {
-      const vai = f.vai_tro.value, chon = [...f.querySelectorAll('[name=pv]:checked')].map(x => x.value);
+      const vai = f.vai_tro.value, chon = f.pv_tat.checked ? ['*'] : [...f.querySelectorAll('[name=pv]:checked')].map(x => x.value);
+      const quyen_them = vai === 'nhan_vien' || vai === 'giam_doc' || (vai === 'quan_ly' && !f.pv_tat.checked) ? [] : [...daChon].filter(k => !vaiCo(k));
       if (vai === 'quan_ly' && !chon.length) throw new Error('Tích ít nhất một bộ phận cho Quản lý');
       if (vai !== nv.vai_tro && (vai === 'nhan_vien') !== (nv.vai_tro === 'nhan_vien') && nv.da_kich_hoat && !confirm(`Đổi giữa nhân viên và quản trị thì ${nv.ho_ten} phải kích hoạt lại (PIN ↔ mật khẩu). Tiếp tục?`)) return;
-      const r = await api('nhan-vien/tai-khoan', { id: nv.id, vai_tro: vai, pham_vi: vai === 'quan_ly' ? chon : [], cho_cham_dt: f.cho_cham_dt.checked, cham_ngoai: f.cham_ngoai.checked, ...them });
+      const r = await api('nhan-vien/tai-khoan', { id: nv.id, vai_tro: vai, pham_vi: vai === 'quan_ly' ? chon : [], quyen_them, cho_cham_dt: f.cho_cham_dt.checked, cham_ngoai: f.cham_ngoai.checked, ...them });
       d.remove(); bao('Đã lưu'); await xong();
       if (r.ma_kich_hoat) { const moi = { ...nv, vai_tro: vai, ma_kich_hoat: r.ma_kich_hoat };
         hop(`<h2>Mã kích hoạt cho ${esc(nv.ho_ten)}</h2><p>Mã NV: <b>${esc(nv.ma)}</b> · Mã kích hoạt: <span class="so-lon">${r.ma_kich_hoat}</span></p><p class="mo">Người này vào ${esc(location.origin)} → tab <b>Lần đầu sử dụng</b> → nhập mã NV + mã kích hoạt → tự đặt ${vai === 'nhan_vien' ? 'PIN 6 số' : 'mật khẩu (≥ 8 ký tự)'}.</p>

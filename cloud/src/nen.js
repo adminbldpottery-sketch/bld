@@ -70,9 +70,15 @@ export const VAI_TRO = {
 // luong_duyet (phát hành phiếu lương), vai trò cấp cao: chỉ giám đốc
 // vai trò mà người này KHÔNG được giao/thu hồi/cấp lại mật khẩu
 export const vaiCaoHon = toi => toi.vai_tro === 'giam_doc' ? [] : toi.vai_tro === 'quan_ly_xuong' ? ['giam_doc', 'quan_ly_xuong'] : ['giam_doc', 'quan_ly_xuong', 'nhan_su', 'ke_toan'];
+// mọi mã quyền lẻ (để giao kiêm nhiệm)
+export const MA_QUYEN = ['ns_xem', 'ns_sua', 'tk_sua', 'cong_xem', 'cong_sua', 'phep_duyet', 'com_xem', 'com_sua', 'luong_xem', 'luong_sua', 'tb_gui', 'kiosk', 'cau_hinh'];
+// quyền thực tế = quyền của vai trò chính + quyền kiêm nhiệm
+// Quản lý chỉ vài bộ phận thì KHÔNG kiêm được (lương, sửa công, cài đặt… áp cho cả công ty) — phải giao phạm vi "Toàn công ty"
+export const kiemDuoc = u => !['nhan_vien', 'giam_doc'].includes(u.vai_tro) && (u.vai_tro !== 'quan_ly' || json(u.pham_vi, []).includes('*'));
+export const dsQuyen = u => { const v = (VAI_TRO[u.vai_tro] || VAI_TRO.nhan_vien).quyen; return v.includes('*') ? ['*'] : [...new Set([...v, ...(kiemDuoc(u) ? json(u.quyen_them, []).filter(q => MA_QUYEN.includes(q)) : [])])]; };
 export function coQuyen(toi, q) {
   if (!toi) return false;
-  const ds = (VAI_TRO[toi.vai_tro] || VAI_TRO.nhan_vien).quyen;
+  const ds = dsQuyen(toi);
   return ds.includes('*') || ds.includes(q);
 }
 export function chan(toi, q) {
@@ -80,7 +86,7 @@ export function chan(toi, q) {
   if (q && !coQuyen(toi, q)) throw cam('Bạn không có quyền làm việc này');
 }
 // null = xem mọi bộ phận; mảng = chỉ những bộ phận này
-export const phamVi = toi => (toi.vai_tro === 'quan_ly' ? json(toi.pham_vi, []) : null);
+export const phamVi = toi => { if (toi.vai_tro !== 'quan_ly') return null; const pv = json(toi.pham_vi, []); return pv.includes('*') ? null : pv; };
 export function locBoPhan(toi, cot = 'bo_phan') {
   const pv = phamVi(toi);
   if (!pv) return { sql: '', p: [] };

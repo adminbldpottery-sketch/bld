@@ -2,7 +2,7 @@
 // Giao diện tĩnh ở ../web; chỉ /api/* chạy qua file này.
 import {
   datDB, all, one, run, prep, batch, bayGio, homNay, congNgay, phut, Loi, sai, cam, json, ngauNhien, sha256, hmac, maSo,
-  bamMK, dungMK, cauHinh, datCauHinh, ghiNhatKy, VAI_TRO, vaiCaoHon, coQuyen, chan, phamVi, locBoPhan, trongPhamVi,
+  bamMK, dungMK, cauHinh, datCauHinh, ghiNhatKy, VAI_TRO, vaiCaoHon, coQuyen, dsQuyen, kiemDuoc, MA_QUYEN, chan, phamVi, locBoPhan, trongPhamVi,
 } from './nen.js';
 import { bangThang, tinhHomNay, suatCom } from './cong.js';
 
@@ -26,7 +26,7 @@ const TB_CHO_TOI = `t.thu_hoi=0 and (t.gui_cho is null or exists (select 1 from 
 const tbNhan = gc => { const bp = json(gc, []); return bp.length ? `bo_phan in (${bp.map(() => '?').join(',')})` : '1'; };
 const conLam = ngay => `(ngay_nghi is null or ngay_nghi = '' or ngay_nghi > '${ngay}')`;
 const gonNV = u => ({ id: u.id, ma: u.ma, ho_ten: u.ho_ten, bo_phan: u.bo_phan, chuc_vu: u.chuc_vu, vai_tro: u.vai_tro, ten_vai_tro: VAI_TRO[u.vai_tro]?.ten,
-  quyen: VAI_TRO[u.vai_tro]?.quyen || [], pham_vi: json(u.pham_vi, []), cho_cham_dt: u.cho_cham_dt, cham_ngoai: u.cham_ngoai, mon_mac_dinh: u.mon_mac_dinh });
+  quyen: dsQuyen(u), quyen_them: json(u.quyen_them, []), pham_vi: json(u.pham_vi, []), cho_cham_dt: u.cho_cham_dt, cham_ngoai: u.cham_ngoai, mon_mac_dinh: u.mon_mac_dinh });
 
 // ---------- phiên đăng nhập ----------
 async function toiLa(req) {
@@ -200,7 +200,7 @@ async function xuLy(req, env, url) {
   const toi = await toiLa(req);
   if (!toi) throw new Loi(401, 'Chưa đăng nhập');
 
-  if (dd === '/api/toi') return { toi: gonNV(toi), cong_ty: await cauHinh('ten_cong_ty', ''), bua_an: await cauHinh('bua_an', []), tb_moi: (await one(`select count(*) n from thong_bao t where ${TB_CHO_TOI} and not exists (select 1 from thong_bao_doc d where d.tb_id=t.id and d.nv_id=?)`, toi.bo_phan || '', toi.id)).n };
+  if (dd === '/api/toi') return { toi: gonNV(toi), cong_ty: await cauHinh('ten_cong_ty', ''), bua_an: await cauHinh('bua_an', []), vai_quyen: Object.fromEntries(Object.entries(VAI_TRO).map(([k, v]) => [k, v.quyen])), tb_moi: (await one(`select count(*) n from thong_bao t where ${TB_CHO_TOI} and not exists (select 1 from thong_bao_doc d where d.tb_id=t.id and d.nv_id=?)`, toi.bo_phan || '', toi.id)).n };
 
   // ===== THÔNG BÁO =====
   if (dd === '/api/toi/thong-bao' && m === 'GET') {
@@ -388,6 +388,17 @@ async function xuLy(req, env, url) {
       if ((body.vai_tro === 'nhan_vien') !== (nv.vai_tro === 'nhan_vien')) { doi.mat_khau = null; doi.ma_kich_hoat = maSo(); }  // đổi loại mật khẩu → kích hoạt lại
     }
     if (body.pham_vi !== undefined) doi.pham_vi = JSON.stringify(body.pham_vi || []);
+    if (body.quyen_them !== undefined) {
+      const moi = [...new Set((Array.isArray(body.quyen_them) ? body.quyen_them : []).filter(q => MA_QUYEN.includes(q)))], cu = json(nv.quyen_them, []);
+      const vaiMoi = doi.vai_tro || nv.vai_tro;
+      if (moi.length && vaiMoi === 'nhan_vien') throw sai('Nhân viên (đăng nhập bằng PIN) không được kiêm quyền quản lý. Đổi vai trò chính sang Quản lý bộ phận trở lên trước.');
+      if (moi.length && !kiemDuoc({ vai_tro: vaiMoi, pham_vi: doi.pham_vi ?? nv.pham_vi })) throw sai('Quản lý bộ phận chỉ kiêm quyền được khi phạm vi là "Toàn công ty" (vì lương, sửa công, cài đặt… áp dụng cho cả công ty).');
+      const doiQ = [...moi.filter(q => !cu.includes(q)), ...cu.filter(q => !moi.includes(q))];
+      const khong = doiQ.filter(q => !coQuyen(toi, q));
+      if (khong.length) throw cam('Bạn chỉ giao/thu được những quyền chính mình đang có');
+      doi.quyen_them = moi.length ? JSON.stringify(moi) : null;
+    }
+    if (doi.vai_tro === 'nhan_vien') doi.quyen_them = null;   // về nhân viên thường: bỏ hết quyền kiêm nhiệm
     if (body.cho_cham_dt !== undefined) doi.cho_cham_dt = body.cho_cham_dt ? 1 : 0;
     if (body.cham_ngoai !== undefined) doi.cham_ngoai = body.cham_ngoai ? 1 : 0;
     if (body.go_may) doi.may_dt = null;
