@@ -470,7 +470,10 @@ async function trangQuanSo(el) {
      <tr class="nhom"><td>Tổng</td><td class="so">${t.tong}</td><td class="so">${t.co_mat}</td><td class="so">${t.tong ? Math.round(t.co_mat / t.tong * 100) : 0}%</td><td class="so">${t.co_phep}</td><td class="so">${t.khong_phep}</td><td class="so">${t.chua_cham}</td><td class="so">${t.tre}</td><td></td></tr></table></div>`;
   };
   $('#ng').onchange = thu_(ve); await ve();
-  // tooltip dùng chung cho biểu đồ
+  ganTip(el);
+}
+// tooltip dùng chung cho biểu đồ (phần tử có data-tip)
+function ganTip(el) {
   const tip = document.createElement('div'); tip.className = 'bd-tip'; el.appendChild(tip);
   el.addEventListener('mousemove', e => {
     const o = e.target.closest('[data-tip]');
@@ -1138,6 +1141,37 @@ async function trangComThang(el) {
 
 // =============== KẾ TOÁN ===============
 const TT_LUONG = { nhap: ['Bản nháp', ''], cho_duyet: ['Chờ giám đốc duyệt', 'vang'], phat_hanh: ['Đã phát hành', 'xanh'] };
+// ----- biểu đồ bảng lương -----
+const trieu = n => Math.abs(n) >= 1e9 ? (n / 1e9).toLocaleString('vi-VN', { maximumFractionDigits: 2 }) + ' tỷ' : Math.round(n / 1e6).toLocaleString('vi-VN') + ' tr';
+// màu đã kiểm tra an toàn cho người mù màu; luôn có chú thích chữ + số đi kèm
+const CO_CAU_LUONG = [['Tiền công HC', d => d['Tiền công HC'], '#257de0'], ['Tăng ca', d => (d['Tiền tăng ca thường'] || 0) + (d['Tiền tăng ca CN'] || 0), '#f47230'],
+  ['Phụ cấp', d => d['Tổng tiền Phụ cấp Thực Lãnh'], '#00b894'], ['Chuyên cần', d => d['P/C chuyên cần theo thực tế'], '#f2a600'], ['Cơm', d => d['Hỗ trợ cơm'], '#ee7fac'], ['Thâm niên', d => d['Thâm niên'], '#008a17']];
+function bieuDoLuong(ds) {
+  if (!ds.length) return '';
+  const tongTN = ds.reduce((s, p) => s + (+p.du_lieu['Tổng Thu nhập'] || 0), 0);
+  const phan = CO_CAU_LUONG.map(([ten, f, mau]) => ({ ten, mau, gt: ds.reduce((s, p) => s + (+f(p.du_lieu) || 0), 0) }));
+  const khac = tongTN - phan.reduce((s, x) => s + x.gt, 0); if (khac > 1000) phan.push({ ten: 'Khác (thưởng, bù trừ)', mau: '#9aa0a6', gt: khac });
+  const tong = phan.reduce((s, x) => s + Math.max(x.gt, 0), 0) || 1, pt = x => (x / tong * 100).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + '%';
+  const R = 70, C = 2 * Math.PI * R; let da = 0;
+  const cung = phan.filter(x => x.gt > 0).map(x => { const dai = x.gt / tong * C, s = `<circle r="${R}" cx="90" cy="90" fill="none" stroke="${x.mau}" stroke-width="26" stroke-dasharray="${Math.max(dai - 2, 0.1)} ${C}" stroke-dashoffset="${-da}" transform="rotate(-90 90 90)" data-tip="<b>${x.ten}</b>: ${tien(x.gt)} đ (${pt(x.gt)})"/>`; da += dai; return s; }).join('');
+  const tron = `<div class="the bd-o"><div class="bd-tieu">Cơ cấu tổng thu nhập</div><div class="bd-tron">
+    <svg viewBox="0 0 180 180" width="180" height="180" role="img" aria-label="Cơ cấu thu nhập">${cung}<text x="90" y="86" text-anchor="middle" font-size="22" font-weight="700" fill="#191919">${trieu(tongTN)}</text><text x="90" y="106" text-anchor="middle" font-size="12" fill="#666">tổng thu nhập</text></svg>
+    <div>${phan.map(x => `<div class="bd-ct" style="grid-template-columns:14px 1fr auto 46px"><i style="background:${x.mau}"></i>${x.ten}<b>${trieu(x.gt)}</b><span class="mo">${pt(x.gt)}</span></div>`).join('')}</div></div></div>`;
+  // theo bộ phận
+  const bp = {}; for (const p of ds) { const b = bp[p.bo_phan || '(chưa có)'] ||= { ten: p.bo_phan || '(chưa có)', tong: 0, n: 0 }; b.tong += p.thuc_lanh; b.n++; }
+  const dsBP = Object.values(bp).sort((a, b) => b.tong - a.tong), maxBP = Math.max(1, ...dsBP.map(b => b.tong));
+  const cotBP = `<div class="the bd-o"><div class="bd-tieu">Thực lãnh theo bộ phận</div>${dsBP.map(b => `<div class="bd-dong rong"><div class="bd-ten" title="${esc(b.ten)}">${esc(b.ten)}</div>
+    <div class="bd-ray"><div class="bd-thanh" style="width:${b.tong / maxBP * 100}%"><span style="flex:1;background:#257de0" data-tip="<b>${esc(b.ten)}</b><br>Tổng thực lãnh: ${tien(b.tong)} đ<br>${b.n} người · bình quân ${tien(b.tong / b.n)} đ"></span></div></div>
+    <div class="bd-so"><b>${trieu(b.tong)}</b> <span class="mo">${b.n} người · BQ ${(b.tong / b.n / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} tr</span></div></div>`).join('')}</div>`;
+  // phân bố mức thực lãnh
+  const MOC = [[0, 6e6, 'Dưới 6 tr'], [6e6, 8e6, '6–8 tr'], [8e6, 10e6, '8–10 tr'], [10e6, 12e6, '10–12 tr'], [12e6, 15e6, '12–15 tr'], [15e6, Infinity, 'Từ 15 tr']];
+  const khoang = MOC.map(([a, b, ten]) => ({ ten, n: ds.filter(p => p.thuc_lanh >= a && p.thuc_lanh < b).length })), maxK = Math.max(1, ...khoang.map(k => k.n));
+  const sx = [...ds].map(p => p.thuc_lanh).sort((a, b) => a - b), giua = sx.length % 2 ? sx[(sx.length - 1) / 2] : (sx[sx.length / 2 - 1] + sx[sx.length / 2]) / 2;
+  const phanBo = `<div class="the bd-o"><div class="bd-tieu">Phân bố mức thực lãnh <span class="mo">(số người)</span></div>
+    <div class="bd-cot">${khoang.map(k => `<div class="bd-cot-o" data-tip="<b>${k.ten}</b>: ${k.n} người (${Math.round(k.n / ds.length * 100)}%)"><div class="bd-cot-ray"><div class="bd-cot-so">${k.n}</div><span style="height:${k.n / maxK * 88}%"></span></div><div class="bd-cot-ten">${k.ten}</div></div>`).join('')}</div>
+    <p class="mo" style="margin:10px 0 0;font-size:13px">Thấp nhất ${tien(sx[0])} · trung vị ${tien(giua)} · cao nhất ${tien(sx[sx.length - 1])} đ</p></div>`;
+  return `<div class="bd-luoi">${tron}${cotBP}</div><div class="bd-luoi" style="grid-template-columns:1fr">${phanBo}</div>`;
+}
 async function trangLuong(el) {
   el.innerHTML = `<h1 class="khong-in">Bảng lương</h1><div class="hang khong-in" style="margin-bottom:12px">${oThang('th', thangNay() > '2026-11' ? '2026-11' : thangNay())}${await oBoPhan('bp')}<span class="gian"></span><span id="nut-tt"></span>
    ${co('luong_sua') ? '<button class="nut" id="nhap">Nhập bảng lương Excel</button>' : ''}<button class="nut" id="in-bl">In bảng lương</button><button class="nut" id="in-pl">In phiếu lương (3 phiếu/A4)</button><button class="nut" id="xuat">Xuất Excel</button></div><div id="kq"></div><div id="in-vung"></div>`;
@@ -1150,6 +1184,7 @@ async function trangLuong(el) {
     $('#nut-tt').querySelectorAll('[data-tt]').forEach(b => b.onclick = thu_(async () => { if (b.dataset.tt === 'phat_hanh' && !confirm('Phát hành xong, mỗi nhân viên sẽ xem được phiếu lương của mình. Tiếp tục?')) return; await api('luong/trang-thai', { thang: $('#th').value, trang_thai: b.dataset.tt }); bao('Đã cập nhật'); ve(); }));
     const tong = ds.reduce((s, p) => s + p.thuc_lanh, 0);
     $('#kq').innerHTML = `<div class="luoi" style="margin-bottom:12px"><div class="o-so"><div class="mo">Số phiếu</div><div class="so-lon">${ds.length}</div></div><div class="o-so"><div class="mo">Tổng thực lãnh</div><div class="so-lon">${tien(tong)}</div></div>${tt === 'phat_hanh' ? `<div class="o-so"><div class="mo">Đã xem / đã xác nhận</div><div class="so-lon">${daXem} / ${dongY}</div></div>` : ''}</div>
+     ${bieuDoLuong(ds)}
      <div class="cuon"><table><tr><th>Mã</th><th>Họ tên</th><th>Bộ phận</th><th class="so">Giờ HC</th><th class="so">Giờ TC</th><th class="so">Tổng thu nhập</th><th class="so">Thực lãnh</th><th>Nhân viên</th></tr>
      ${ds.map((p, i) => `<tr data-i="${i}" style="cursor:pointer"><td>${esc(p.ma)}</td><td>${esc(p.ho_ten)}</td><td>${esc(p.bo_phan)}</td><td class="so">${so(p.du_lieu['Giờ công HC'])}</td><td class="so">${so(p.du_lieu['Giờ tăng ca thường'])}</td><td class="so">${tien(p.du_lieu['Tổng Thu nhập'])}</td><td class="so"><b>${tien(p.thuc_lanh)}</b></td><td>${p.dong_y ? '<span class="nhan xanh">Đồng ý</span>' : p.da_xem ? '<span class="nhan">Đã xem</span>' : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="mo">Chưa có bảng lương tháng này — bấm "Nhập bảng lương Excel"</td></tr>'}</table></div>`;
     $('#kq').querySelectorAll('tr[data-i]').forEach(r => r.onclick = () => { const p = ds[r.dataset.i]; hop(vePhieu(p, p.thang, p.du_lieu, p.thuc_lanh, false) + '<div class="hang" style="margin-top:10px"><button class="nut" data-dong>Đóng</button></div>'); });
@@ -1159,6 +1194,7 @@ async function trangLuong(el) {
     addEventListener('afterprint', () => { $('#kq').classList.remove('khong-in'); $('#in-vung').innerHTML = ''; }, { once: true });
     print();
   };
+  ganTip(el);
   $('#in-pl').onclick = () => { const nhom = []; for (let i = 0; i < ds.length; i += 3) nhom.push(ds.slice(i, i + 3)); inVung(nhom.map(n => `<div class="phieu-3 ngat">${n.map(p => vePhieu(p, p.thang, p.du_lieu, p.thuc_lanh)).join('')}</div>`).join('')); };
   $('#in-bl').onclick = () => {
     const theoBP = {}; ds.forEach(p => (theoBP[p.bo_phan] ||= []).push(p));
