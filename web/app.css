@@ -151,3 +151,15 @@ table.gon td,table.gon th{padding:4px 5px;font-size:12.5px}
 .cham-moi{width:9px;height:9px;border-radius:50%;background:#d93025;flex:none}
 .tb-nd{white-space:pre-wrap;margin:10px 0 4px;line-height:1.55}
 a.tb-moi{display:block;text-decoration:none;color:inherit;border-left:4px solid var(--chinh);margin-bottom:10px}
+
+/* menu phân hệ */
+#menu .phan-he{display:flex;align-items:center;gap:8px;padding:10px 12px;margin-top:6px;border-radius:8px;font-weight:700;font-size:14px;cursor:pointer;user-select:none;color:#fff}
+#menu .phan-he:hover{background:#2d5040}
+#menu .phan-he i{margin-left:auto;font-style:normal;opacity:.6;transition:transform .15s}
+#menu .phan-he.mo i{transform:rotate(90deg)}
+#menu .phan-he + .trong-ph{display:none;padding-left:8px;border-left:1px solid #3a5a4a;margin-left:14px}
+#menu .phan-he.mo + .trong-ph{display:block}
+#menu .trong-ph .nhom{padding:10px 12px 2px}
+#menu .trong-ph a{padding:7px 10px}
+#menu a.phan-he.sap{font-weight:600;opacity:.75}
+#menu a.phan-he.sap small{margin-left:auto;font-size:10px;font-weight:600;background:#3a5a4a;border-radius:10px;padding:1px 7px}

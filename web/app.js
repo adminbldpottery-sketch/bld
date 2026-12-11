@@ -126,38 +126,68 @@ async function manDangNhap() {
   }
 }
 
-// ---------------- menu theo vai trò ----------------
-const TRANG = [
-  { id: 'nha', ten: 'Trang chủ', nhom: 'Cá nhân', hien: () => true, ve: trangNha },
-  { id: 'cham', ten: 'Chấm công', nhom: 'Cá nhân', hien: () => TOI.cho_cham_dt, ve: trangCham },
-  { id: 'thong-bao', ten: 'Thông báo', nhom: 'Cá nhân', hien: () => true, ve: trangThongBao },
-  { id: 'com', ten: 'Đặt cơm', nhom: 'Cá nhân', hien: () => true, ve: trangComToi },
-  { id: 'cong-toi', ten: 'Bảng công của tôi', nhom: 'Cá nhân', hien: () => true, ve: trangCongToi },
-  { id: 'luong-toi', ten: 'Phiếu lương', nhom: 'Cá nhân', hien: () => true, ve: trangLuongToi },
-  { id: 'phep-toi', ten: 'Xin nghỉ phép', nhom: 'Cá nhân', hien: () => true, ve: trangPhepToi },
-  { id: 'cai-app', ten: '📲 Cài app lên điện thoại', nhom: 'Cá nhân', hien: () => !daCaiApp(), ve: el => { el.innerHTML = '<h1>Cài app lên điện thoại</h1>' + theCaiApp(); hopCaiApp(); } },
-  { id: 'qr-app', ten: 'Mã QR vào app', nhom: 'Quản lý', hien: () => co('cong_xem'), ve: el => { el.innerHTML = '<h1>Mã QR vào app</h1><p class="mo">Cho công nhân quét để mở app. Phiếu kích hoạt riêng từng người: mục Tài khoản & phân quyền.</p>'; hienQR(); } },
-  { id: 'gui-tb', ten: 'Gửi thông báo', nhom: 'Quản lý', hien: () => co('tb_gui'), ve: trangGuiTB },
-  { id: 'diem-danh', ten: 'Điểm danh · Báo cơm · Tăng ca', nhom: 'Quản lý', hien: () => co('cong_xem'), ve: trangDiemDanh },
-  { id: 'quan-so', ten: 'Quân số hôm nay', nhom: 'Quản lý', hien: () => co('cong_xem'), ve: trangQuanSo },
-  { id: 'duyet-phep', ten: 'Duyệt nghỉ phép', nhom: 'Quản lý', hien: () => co('phep_duyet'), ve: trangDuyetPhep },
-  { id: 'nhan-vien', ten: 'Hồ sơ nhân viên', nhom: 'Nhân sự', hien: () => co('ns_xem'), ve: trangNhanVien },
-  { id: 'tai-khoan', ten: 'Tài khoản & phân quyền', nhom: 'Nhân sự', hien: () => co('tk_sua'), ve: trangTaiKhoan },
-  { id: 'bang-cong', ten: 'Bảng chấm công', nhom: 'Nhân sự', hien: () => co('cong_xem'), ve: trangBangCong },
-  { id: 'kiosk', ten: '🔗 Kết nối máy chấm công', nhom: 'Nhân sự', hien: () => co('kiosk'), ve: trangKiosk },
-  { id: 'luot', ten: 'Lượt quẹt & ảnh', nhom: 'Nhân sự', hien: () => co('cong_xem'), ve: trangLuot },
-  { id: 'com-tong', ten: 'Cơm — tổng cho bếp', nhom: 'Nhân sự', hien: () => co('com_xem'), ve: trangComTong },
-  { id: 'com-thang', ten: 'Bảng chấm cơm tháng', nhom: 'Nhân sự', hien: () => co('com_xem'), ve: trangComThang },
-  { id: 'luong', ten: 'Bảng lương', nhom: 'Kế toán', hien: () => co('luong_xem'), ve: trangLuong },
-  { id: 'thac-mac', ten: 'Thắc mắc lương', nhom: 'Kế toán', hien: () => co('luong_xem'), ve: trangThacMac },
-  { id: 'cau-hinh', ten: 'Cài đặt', nhom: 'Hệ thống', hien: () => co('cau_hinh'), ve: trangCauHinh },
-  { id: 'nhat-ky', ten: 'Nhật ký thao tác', nhom: 'Hệ thống', hien: () => TOI.vai_tro === 'giam_doc', ve: trangNhatKy },
+// ---------------- menu theo phân hệ (nhà máy) ----------------
+// sap: phân hệ chưa làm — chỉ Giám đốc / Quản lý xưởng thấy, mở ra là trang giới thiệu dự kiến
+const PHAN_HE = [
+  { id: 'ca-nhan', ten: 'Cá nhân', bieu: '👤' },
+  { id: 'hcns', ten: 'Hành chính – Nhân sự', bieu: '👥' },
+  { id: 'san-xuat', ten: 'Sản xuất', bieu: '🏭', sap: ['Lệnh sản xuất theo đơn hàng', 'Theo dõi công đoạn: đúc → ra khuôn, vành miệng → mài → bắn cát → phun sơn → bao bì', 'Sản lượng theo tổ / theo người mỗi ngày', 'Hàng lỗi, hư hỏng theo công đoạn', 'Khoán sản phẩm → chuyển sang tính lương'] },
+  { id: 'kho', ten: 'Kho', bieu: '📦', sap: ['Nguyên vật liệu, bán thành phẩm, thành phẩm', 'Phiếu nhập – xuất – chuyển kho, tồn kho tức thời', 'Kiểm kê, cảnh báo tồn tối thiểu', 'Mã QR trên kệ / pallet, quét bằng điện thoại'] },
+  { id: 'mua-hang', ten: 'Mua hàng', bieu: '🛒', sap: ['Đề nghị mua → duyệt', 'Đơn mua, nhà cung cấp, bảng giá', 'Theo dõi nhận hàng → nhập kho', 'Công nợ phải trả'] },
+  { id: 'ban-hang', ten: 'Bán hàng', bieu: '🤝', sap: ['Khách hàng, báo giá', 'Đơn hàng và tiến độ sản xuất của từng đơn', 'Xuất hàng, chứng từ', 'Công nợ phải thu'] },
+  { id: 'van-chuyen', ten: 'Vận chuyển', bieu: '🚚', sap: ['Lịch giao hàng / đóng container', 'Xe, tài xế, chuyến đi', 'Chi phí vận chuyển theo chuyến', 'Biên bản giao nhận có ảnh'] },
+  { id: 'ke-toan', ten: 'Kế toán', bieu: '💰', sap: ['Thu – chi, quỹ, ngân hàng', 'Công nợ khách hàng / nhà cung cấp', 'Hóa đơn điện tử', 'Giá thành sản phẩm (vật tư + nhân công + chi phí chung)', 'Báo cáo cho Ban giám đốc'] },
+  { id: 'he-thong', ten: 'Hệ thống', bieu: '⚙️' },
 ];
+function trangSapCo(el, p) {
+  el.innerHTML = `<h1>${p.bieu} ${esc(p.ten)} <span class="nhan vang" style="vertical-align:middle">Sắp có</span></h1>
+   <p class="mo" style="margin-top:0">Phân hệ này đang được lên kế hoạch. Dùng chung tài khoản, phân quyền, danh sách nhân viên và bộ phận với phần Hành chính – Nhân sự.</p>
+   <div class="the"><b>Dự kiến gồm</b><ul style="line-height:1.8;margin:8px 0 0;padding-left:20px">${p.sap.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>
+   <p class="mo">Anh/chị muốn ưu tiên phần nào, hoặc đang quản lý phần này bằng file Excel nào — gửi mẫu để làm sát thực tế.</p>`;
+}
+const TRANG = [
+  { id: 'nha', ten: 'Trang chủ', phan: 'ca-nhan', nhom: '', hien: () => true, ve: trangNha },
+  { id: 'cham', ten: 'Chấm công', phan: 'ca-nhan', nhom: '', hien: () => TOI.cho_cham_dt, ve: trangCham },
+  { id: 'thong-bao', ten: 'Thông báo', phan: 'ca-nhan', nhom: '', hien: () => true, ve: trangThongBao },
+  { id: 'com', ten: 'Đặt cơm', phan: 'ca-nhan', nhom: '', hien: () => true, ve: trangComToi },
+  { id: 'cong-toi', ten: 'Bảng công của tôi', phan: 'ca-nhan', nhom: '', hien: () => true, ve: trangCongToi },
+  { id: 'luong-toi', ten: 'Phiếu lương', phan: 'ca-nhan', nhom: '', hien: () => true, ve: trangLuongToi },
+  { id: 'phep-toi', ten: 'Xin nghỉ phép', phan: 'ca-nhan', nhom: '', hien: () => true, ve: trangPhepToi },
+  { id: 'cai-app', ten: 'Cài app lên điện thoại', phan: 'ca-nhan', nhom: '', hien: () => !daCaiApp(), ve: el => { el.innerHTML = '<h1>Cài app lên điện thoại</h1>' + theCaiApp(); hopCaiApp(); } },
+  { id: 'diem-danh', ten: 'Điểm danh · Báo cơm · Tăng ca', phan: 'hcns', nhom: 'Điều hành hằng ngày', hien: () => co('cong_xem'), ve: trangDiemDanh },
+  { id: 'quan-so', ten: 'Quân số hôm nay', phan: 'hcns', nhom: 'Điều hành hằng ngày', hien: () => co('cong_xem'), ve: trangQuanSo },
+  { id: 'duyet-phep', ten: 'Duyệt nghỉ phép', phan: 'hcns', nhom: 'Điều hành hằng ngày', hien: () => co('phep_duyet'), ve: trangDuyetPhep },
+  { id: 'gui-tb', ten: 'Gửi thông báo', phan: 'hcns', nhom: 'Điều hành hằng ngày', hien: () => co('tb_gui'), ve: trangGuiTB },
+  { id: 'qr-app', ten: 'Mã QR vào app', phan: 'hcns', nhom: 'Điều hành hằng ngày', hien: () => co('cong_xem'), ve: el => { el.innerHTML = '<h1>Mã QR vào app</h1><p class="mo">Cho công nhân quét để mở app. Phiếu kích hoạt riêng từng người: mục Tài khoản & phân quyền.</p>'; hienQR(); } },
+  { id: 'nhan-vien', ten: 'Hồ sơ nhân viên', phan: 'hcns', nhom: 'Nhân sự & chấm công', hien: () => co('ns_xem'), ve: trangNhanVien },
+  { id: 'bang-cong', ten: 'Bảng chấm công', phan: 'hcns', nhom: 'Nhân sự & chấm công', hien: () => co('cong_xem'), ve: trangBangCong },
+  { id: 'kiosk', ten: 'Kết nối máy chấm công', phan: 'hcns', nhom: 'Nhân sự & chấm công', hien: () => co('kiosk'), ve: trangKiosk },
+  { id: 'luot', ten: 'Lượt quẹt & ảnh', phan: 'hcns', nhom: 'Nhân sự & chấm công', hien: () => co('cong_xem'), ve: trangLuot },
+  { id: 'com-tong', ten: 'Cơm — tổng cho bếp', phan: 'hcns', nhom: 'Cơm', hien: () => co('com_xem'), ve: trangComTong },
+  { id: 'com-thang', ten: 'Bảng chấm cơm tháng', phan: 'hcns', nhom: 'Cơm', hien: () => co('com_xem'), ve: trangComThang },
+  { id: 'luong', ten: 'Bảng lương', phan: 'hcns', nhom: 'Tiền lương', hien: () => co('luong_xem'), ve: trangLuong },
+  { id: 'thac-mac', ten: 'Thắc mắc lương', phan: 'hcns', nhom: 'Tiền lương', hien: () => co('luong_xem'), ve: trangThacMac },
+  { id: 'tai-khoan', ten: 'Tài khoản & phân quyền', phan: 'he-thong', nhom: '', hien: () => co('tk_sua'), ve: trangTaiKhoan },
+  { id: 'cau-hinh', ten: 'Cài đặt', phan: 'he-thong', nhom: '', hien: () => co('cau_hinh'), ve: trangCauHinh },
+  { id: 'nhat-ky', ten: 'Nhật ký thao tác', phan: 'he-thong', nhom: '', hien: () => TOI.vai_tro === 'giam_doc', ve: trangNhatKy },
+  ...PHAN_HE.filter(p => p.sap).map(p => ({ id: p.id, ten: p.ten, phan: p.id, nhom: '', sap: true, hien: () => ['giam_doc', 'quan_ly_xuong'].includes(TOI.vai_tro), ve: el => trangSapCo(el, p) })),
+];
+// phân hệ đang mở trong menu (nhớ trên máy); lần đầu: mở Cá nhân + Hành chính – Nhân sự
+const menuMo = () => { try { return new Set(JSON.parse(localStorage.menu_mo)); } catch { return new Set(['ca-nhan', 'hcns', 'he-thong']); } };
 function veMenu() {
-  let html = `<div class="logo">Bằng Lăng Đá</div><div class="cty">Nhân sự · Chấm công</div>`, nhom = '';
-  for (const t of TRANG.filter(t => t.hien())) { if (t.nhom !== nhom) { nhom = t.nhom; html += `<div class="nhom">${nhom}</div>`; } html += `<a href="#${t.id}" data-id="${t.id}">${t.ten}${t.id === 'thong-bao' ? '<span class="dem an"></span>' : ''}</a>`; }
+  let html = `<div class="logo">Bằng Lăng Đá</div><div class="cty">Quản lý nhà máy</div>`;
+  const mo = menuMo();
+  for (const p of PHAN_HE) {
+    const ds = TRANG.filter(t => t.phan === p.id && t.hien()); if (!ds.length) continue;
+    if (p.sap) { html += `<a class="phan-he sap" href="#${p.id}" data-id="${p.id}"><span>${p.bieu}</span> ${esc(p.ten)} <small>Sắp có</small></a>`; continue; }
+    html += `<div class="phan-he ${mo.has(p.id) ? 'mo' : ''}" data-ph="${p.id}"><span>${p.bieu}</span> ${esc(p.ten)}<i>›</i></div><div class="trong-ph">`;
+    let nhom = '';
+    for (const t of ds) { if (t.nhom && t.nhom !== nhom) { nhom = t.nhom; html += `<div class="nhom">${esc(nhom)}</div>`; } html += `<a href="#${t.id}" data-id="${t.id}">${t.ten}${t.id === 'thong-bao' ? '<span class="dem an"></span>' : ''}</a>`; }
+    html += '</div>';
+  }
   html += `<div class="toi"><b>${esc(TOI.ho_ten)}</b><br>${esc(TOI.ma)} · ${esc(VAI[TOI.vai_tro])}<br><a href="#" id="doi-mk" style="color:#cfe3d7">${TOI.vai_tro === 'nhan_vien' ? 'Đổi mã PIN' : 'Đổi mật khẩu'}</a> · <a href="#" id="dx" style="color:#cfe3d7">Đăng xuất</a></div>`;
   $('#menu').innerHTML = html;
+  $('#menu').querySelectorAll('[data-ph]').forEach(h => h.onclick = () => { h.classList.toggle('mo'); const m = menuMo(); h.classList.contains('mo') ? m.add(h.dataset.ph) : m.delete(h.dataset.ph); localStorage.menu_mo = JSON.stringify([...m]); });
   $('#dx').onclick = thu_(async e => { e.preventDefault(); await api('dang-xuat', {}); location.hash = ''; batDau(); });
   $('#doi-mk').onclick = e => { e.preventDefault(); doiMK(); };
   $('#nut-menu').onclick = () => $('#menu').classList.toggle('mo-ra');
@@ -169,6 +199,7 @@ function diToi() {
   if (h.startsWith('qr=')) { sessionStorage.qr = h.slice(3); history.replaceState(null, '', '#cham'); return diToi(); }
   const t = TRANG.find(x => x.id === id && x.hien()) || TRANG[0];
   document.querySelectorAll('#menu a[data-id]').forEach(a => a.classList.toggle('dang', a.dataset.id === t.id));
+  document.querySelector(`#menu [data-ph="${t.phan}"]`)?.classList.add('mo');
   $('#menu').classList.remove('mo-ra'); $('#tieu-de-dt').textContent = t.ten;
   $('#noi').innerHTML = '<p class="mo">Đang tải…</p>';
   thu_(t.ve)($('#noi'));
