@@ -168,7 +168,8 @@ INSERT OR IGNORE INTO cau_hinh VALUES
  ('ngay_chay', '[]'),                      -- ngày ăn chay chung (mùng 1, rằm...)
  ('tien_com', '28000'),
  ('luu_anh_ngay', '90'),
- ('lam_tron_tc', 'false');                 -- true = làm tròn giờ TC 0,5 (cách cũ T04); false = giờ thực (cách T11)
+ ('lam_tron_tc', 'false'),
+ ('muc_chuyen_can', '1200000');                 -- true = làm tròn giờ TC 0,5 (cách cũ T04); false = giờ thực (cách T11)
 
 CREATE TABLE IF NOT EXISTS nhat_ky (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

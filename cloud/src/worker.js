@@ -204,7 +204,7 @@ async function xuLy(req, env, url) {
   const toi = await toiLa(req);
   if (!toi) throw new Loi(401, 'Chưa đăng nhập');
 
-  if (dd === '/api/toi') return { toi: gonNV(toi), cong_ty: await cauHinh('ten_cong_ty', ''), bua_an: await cauHinh('bua_an', []), vai_quyen: Object.fromEntries(Object.entries(VAI_TRO).map(([k, v]) => [k, v.quyen])), tb_moi: (await one(`select count(*) n from thong_bao t where ${TB_CHO_TOI} and not exists (select 1 from thong_bao_doc d where d.tb_id=t.id and d.nv_id=?)`, toi.bo_phan || '', toi.id)).n };
+  if (dd === '/api/toi') return { toi: gonNV(toi), cong_ty: await cauHinh('ten_cong_ty', ''), bua_an: await cauHinh('bua_an', []), muc_cc: +(await cauHinh('muc_chuyen_can', 1200000)), vai_quyen: Object.fromEntries(Object.entries(VAI_TRO).map(([k, v]) => [k, v.quyen])), tb_moi: (await one(`select count(*) n from thong_bao t where ${TB_CHO_TOI} and not exists (select 1 from thong_bao_doc d where d.tb_id=t.id and d.nv_id=?)`, toi.bo_phan || '', toi.id)).n };
 
   // ===== THÔNG BÁO =====
   if (dd === '/api/toi/thong-bao' && m === 'GET') {
@@ -686,7 +686,7 @@ async function xuLy(req, env, url) {
   }
   if (dd === '/api/cau-hinh' && m === 'POST') {
     chan(toi, 'cau_hinh');
-    for (const k of ['ip_cong_ty', 'dia_diem', 'bua_an', 'ngay_chay', 'tien_com', 'luu_anh_ngay', 'ten_cong_ty', 'lam_tron_tc']) if (k in body) await datCauHinh(k, body[k]);
+    for (const k of ['ip_cong_ty', 'dia_diem', 'bua_an', 'ngay_chay', 'tien_com', 'luu_anh_ngay', 'ten_cong_ty', 'lam_tron_tc', 'muc_chuyen_can']) if (k in body) await datCauHinh(k, body[k]);
     if (Array.isArray(body.ca_lam)) for (const c of body.ca_lam)
       await run('insert into ca_lam(ma,ten,gio_vao,gio_ra,nghi_tu,nghi_den,gio_hc,tc_som_phut) values(?,?,?,?,?,?,?,?) on conflict(ma) do update set ten=excluded.ten, gio_vao=excluded.gio_vao, gio_ra=excluded.gio_ra, nghi_tu=excluded.nghi_tu, nghi_den=excluded.nghi_den, gio_hc=excluded.gio_hc, tc_som_phut=excluded.tc_som_phut',
         c.ma, c.ten, c.gio_vao, c.gio_ra, c.nghi_tu, c.nghi_den, +c.gio_hc || 8, Math.max(0, +c.tc_som_phut || 0));

@@ -1,5 +1,5 @@
 // Tính công — theo đúng công thức đang dùng trong file "BLD Luong T10.2026.xlsx"
-import { all, one, phut, thuTrongTuan, soNgayTrongThang, congNgay, cauHinh } from './nen.js';
+import { all, one, phut, thuTrongTuan, soNgayTrongThang, congNgay, cauHinh, homNay } from './nen.js';
 
 // Làm tròn giờ: phần lẻ < 0,38 → 0 · 0,38–0,88 → 0,5 · > 0,88 → 1   (sheet Van Tay, cột S/T)
 export const lamTron = x => { if (!(x > 0)) return 0; const n = Math.floor(x), du = x - n; return n + (du < 0.38 ? 0 : du <= 0.88 ? 0.5 : 1); };
@@ -37,13 +37,16 @@ export function tinhNgay(ngay, cacLuot, sua, ca, maNghi, lamTronTC = false) {
   return kq;
 }
 
-// Tiền chuyên cần — công thức cột BB sheet CHẤM CÔNG
-export function chuyenCan(chuan, coPhep, khongPhep) {
+// THƯỞNG CHUYÊN CẦN — quy định công ty (khớp công thức cột BB sheet CHẤM CÔNG file lương Excel):
+//   đủ công: 100% · nghỉ 1 ngày có phép: 100% · nghỉ 2 ngày có phép: 50%
+//   nghỉ 1 ngày không phép: 50% · nghỉ ≥ 2 ngày không phép: 0
+//   (Excel thêm: tổng nghỉ có phép + không phép ≥ 3 ngày: 0 · 1 có phép + 1 không phép: 50%)
+// Nửa ngày (CP2/KP2) tính là 1 lần nghỉ. muc = mức thưởng (cài đặt muc_chuyen_can, mặc định 1.200.000).
+export function chuyenCan(muc, coPhep, khongPhep) {
   const lan = coPhep + khongPhep;
-  if (chuan < 1200000 && lan > 0) return 0;
   if (lan >= 3 || khongPhep >= 2) return 0;
-  if (khongPhep >= 1 || coPhep === 2) return 600000;
-  return chuan;
+  if (khongPhep >= 1 || coPhep === 2) return Math.round(muc / 2);
+  return muc;
 }
 
 // Bảng công cả tháng cho danh sách nhân viên
@@ -56,7 +59,7 @@ export async function bangThang(thang, dsNV) {
   const sua = await all(`select * from cong_sua where ngay between ? and ? and nv_id in ${trong}`, dau, cuoi, dsId);
   const nghi = await all(`select * from nghi where ngay between ? and ? and nv_id in ${trong}`, dau, cuoi, dsId);
   const caDs = Object.fromEntries((await all('select * from ca_lam')).map(c => [c.ma, c]));
-  const lamTronTC = await cauHinh('lam_tron_tc', false);
+  const lamTronTC = await cauHinh('lam_tron_tc', false), mucCC = +(await cauHinh('muc_chuyen_can', 1200000)) || 0, hn = homNay();
   const theo = (ds, k) => { const m = new Map(); for (const x of ds) { const key = x.nv_id + '|' + k(x); if (!m.has(key)) m.set(key, []); m.get(key).push(x); } return m; };
   const mLuot = theo(luot, x => x.luc.slice(0, 10)), mSua = theo(sua, x => x.ngay), mNghi = theo(nghi, x => x.ngay);
   const ngay = Array.from({ length: n }, (_, i) => congNgay(dau, i));
@@ -68,6 +71,8 @@ export async function bangThang(thang, dsNV) {
     const giaiLao = ngayCong.reduce((s, x) => { const h = x.hc || Math.min(x.tc_cn, 8); return s + (h >= 8 ? 0.5 : h >= 4 ? 0.25 : 0); }, 0);
     const gio_hc = ngayCong.reduce((s, x) => s + x.hc + (x.hc_phep || 0), 0);
     const coPhep = dem('CP') + dem('CP2') + dem('BN'), khongPhep = dem('KP') + dem('KP2');
+    // ngày thường không có lượt chấm, chưa ghi lý do nghỉ (chỉ tính ngày đã qua, trong thời gian làm việc) — Nhân sự cần ghi CP/KP/PN…
+    const vangChuaRo = ngayCong.filter(x => x.loi.includes('vang') && x.ngay < hn && (!nv.ngay_vao || x.ngay >= nv.ngay_vao) && (!nv.ngay_nghi || x.ngay < nv.ngay_nghi)).length;
     return {
       id: nv.id, ma: nv.ma, ho_ten: nv.ho_ten, bo_phan: nv.bo_phan, to_nhom: nv.to_nhom, ca: nv.ca,
       ngay: ngayCong.map(x => ({ v: x.vao, r: x.ra, hc: x.hc, tc: x.tc + x.tc_cn, n: x.nghi, l: x.loi })),
@@ -79,7 +84,7 @@ export async function bangThang(thang, dsNV) {
       tc_tren_2h: ngayCong.filter(x => x.tc >= 2).length,
       lan_tre: ngayCong.filter(x => x.tre > 0).length,
       phep_nam: dem('PN') + dem('PN2') / 2, co_phep: coPhep, khong_phep: khongPhep,
-      chuyen_can: chuyenCan(1200000, coPhep, khongPhep),
+      chuyen_can: chuyenCan(mucCC, coPhep, khongPhep), vang_chua_ro: vangChuaRo,
       thieu_cham: ngayCong.filter(x => x.loi.includes('thieu_ra')).length,
     };
   });

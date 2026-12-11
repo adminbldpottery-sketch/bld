@@ -13,7 +13,7 @@ const thu = iso => THU[new Date(iso + 'T00:00:00Z').getUTCDay()];
 const MON = { man: 'Mặn', chay: 'Chay', bun: 'Bún', khong: 'Không ăn' };
 const MA_NGHI = { PN: 'Phép năm', PN2: 'Phép năm ½', CP: 'Có phép', CP2: 'Có phép ½', KP: 'Không phép', KP2: 'Không phép ½', BN: 'Báo nghỉ', QBT: 'Quên bấm thẻ', OM: 'Ốm', L: 'Lễ' };
 const VAI = { giam_doc: 'Giám đốc', quan_ly_xuong: 'Quản lý xưởng', nhan_su: 'Nhân sự (HCNS)', ke_toan: 'Kế toán', quan_ly: 'Quản lý bộ phận', nhan_vien: 'Nhân viên' };
-let TOI = null, CTY = '', BUA = [], TB_MOI = 0, VAI_Q = {};
+let TOI = null, CTY = '', BUA = [], TB_MOI = 0, VAI_Q = {}, CH_CC = 1200000;
 
 // ---------------- gọi máy chủ ----------------
 async function api(duong, du_lieu) {
@@ -85,7 +85,7 @@ function inHuongDanCai() {
 
 // ---------------- đăng nhập ----------------
 async function batDau() {
-  try { const j = await api('toi'); TOI = j.toi; CTY = j.cong_ty; BUA = j.bua_an; TB_MOI = j.tb_moi || 0; VAI_Q = j.vai_quyen || {}; } catch { TOI = null; }
+  try { const j = await api('toi'); TOI = j.toi; CTY = j.cong_ty; BUA = j.bua_an; TB_MOI = j.tb_moi || 0; VAI_Q = j.vai_quyen || {}; CH_CC = j.muc_cc ?? 1200000; } catch { TOI = null; }
   if (!TOI) return manDangNhap();
   $('#dang-nhap').innerHTML = ''; $('#khung').classList.remove('an'); $('#dau-dt').style.removeProperty('display');
   veMenu(); diToi(); nhacThongBao();
@@ -749,7 +749,9 @@ function xemMotNguoi(t, i, taiLai) {
    <div class="luoi" style="grid-template-columns:repeat(auto-fill,minmax(120px,1fr));margin-bottom:12px">
      ${o('Ngày công', so(d.ngay_cong))}${o('Giờ HC', so(d.gio_hc))}${o('TC thường', so(d.gio_tc))}${o('TC Chủ nhật', so(d.gio_tc_cn))}
      ${o('Suất cơm', d.lan_com)}${o('Phép năm', so(d.phep_nam))}${o('Có phép / Không phép', d.co_phep + ' / ' + d.khong_phep, d.khong_phep ? '#e6b8b3' : '')}
-     ${o('Đi trễ', d.lan_tre + ' lần', d.lan_tre ? '#f0d48a' : '')}${o('Thiếu giờ ra', d.thieu_cham + ' ngày', d.thieu_cham ? '#e6b8b3' : '')}${o('Chuyên cần', tien(d.chuyen_can))}</div>
+     ${o('Đi trễ', d.lan_tre + ' lần', d.lan_tre ? '#f0d48a' : '')}${o('Thiếu giờ ra', d.thieu_cham + ' ngày', d.thieu_cham ? '#e6b8b3' : '')}${o('Chuyên cần', tien(d.chuyen_can) + (d.vang_chua_ro ? '<div class="mo" style="font-size:12px;font-weight:400">tạm tính</div>' : ''), d.vang_chua_ro ? '#f0d48a' : '')}${d.vang_chua_ro ? o('Vắng chưa ghi lý do', d.vang_chua_ro + ' ngày', '#e6b8b3') : ''}</div>
+   ${d.vang_chua_ro ? `<p class="nhan vang" style="display:block;border-radius:8px;padding:8px 10px;font-weight:400">⚠️ Có <b>${d.vang_chua_ro} ngày</b> không có lượt chấm mà chưa ghi lý do. Ghi <b>CP</b> (có phép) / <b>KP</b> (không phép) / <b>PN</b>… cho các ngày đó thì tiền chuyên cần mới đúng.</p>` : ''}
+   <details class="khong-in" style="margin:-4px 0 10px"><summary class="mo" style="cursor:pointer">Quy định thưởng chuyên cần</summary><div class="mo" style="line-height:1.7;margin-top:4px">Mức thưởng ${tien(CH_CC)} đ/tháng · Đủ công: 100% · Nghỉ 1 ngày có phép: 100% · Nghỉ 2 ngày có phép: 50% · Nghỉ 1 ngày không phép: 50% · Nghỉ từ 2 ngày không phép: 0 · Tổng nghỉ từ 3 ngày: 0 · Nửa ngày tính 1 lần.</div></details>
    ${co('cong_sua') ? '<p class="mo khong-in" style="margin:0 0 6px">Bấm vào một dòng ngày để sửa giờ hoặc ghi nghỉ.</p>' : ''}
    <div style="max-height:46vh;overflow:auto">${bangNgayCong(d, t.ngay)}</div>
    <div class="hang khong-in" style="margin-top:12px"><button class="nut chinh" id="in1">In bảng công cá nhân</button><button class="nut" id="xuat1">Xuất Excel</button><span class="gian"></span><button class="nut" data-dong>Đóng</button></div>`;
@@ -950,6 +952,7 @@ async function trangCauHinh(el) {
     <div class="hang" style="margin-top:6px"><button class="nut nho" id="lay-gps">+ Thêm vị trí hiện tại</button></div></div>
    <div class="the"><h2 style="margin-top:0">Ca làm việc</h2><div class="cuon"><table><tr><th>Mã</th><th>Tên</th><th>Vào</th><th>Ra</th><th>Nghỉ trưa từ</th><th>đến</th><th>Giờ HC</th><th>Đến sớm ≥ phút thì tính TC (0 = không)</th></tr>
     ${c.ca_lam.map(k => `<tr data-ma="${esc(k.ma)}"><td>${esc(k.ma)}</td><td><input name="ten" value="${esc(k.ten)}"></td>${['gio_vao', 'gio_ra', 'nghi_tu', 'nghi_den'].map(f => `<td><input type="time" name="${f}" value="${esc(k[f])}"></td>`).join('')}<td><input name="gio_hc" type="number" step="0.5" style="width:70px" value="${k.gio_hc}"></td><td><input name="tc_som_phut" type="number" style="width:80px" value="${k.tc_som_phut || 0}"></td></tr>`).join('')}</table></div>
+    <label class="o" style="margin-top:10px">Mức thưởng chuyên cần (đồng/tháng)<input id="mcc" type="number" step="1000" min="0" value="${c.muc_chuyen_can ?? 1200000}"></label>
     <label style="display:block;margin-top:10px"><input type="checkbox" id="lt" ${c.lam_tron_tc ? 'checked' : ''}> Làm tròn giờ tăng ca theo 0,5 giờ (cách tính cũ tháng 4). Bỏ chọn = tính giờ thực như bảng lương tháng 11.</label></div>
    <div class="the"><h2 style="margin-top:0">Cơm</h2><div class="form">${(c.bua_an || []).map((b, i) => `<label class="o">${esc(b.ten)} — giờ chốt<input type="time" data-bua="${i}" value="${esc(b.chot)}"></label>`).join('')}
     <label class="o">Tiền hỗ trợ cơm / ngày<input id="tc" type="number" value="${esc(c.tien_com)}"></label></div>
@@ -961,7 +964,7 @@ async function trangCauHinh(el) {
     const bua = c.bua_an.map((b, i) => ({ ...b, chot: el.querySelector(`[data-bua="${i}"]`).value }));
     await api('cau-hinh', {
       ip_cong_ty: $('#ip').value.split(/\s+/).filter(Boolean), dia_diem: $('#dd').value.split('\n').filter(s => s.trim()).map(s => { const [ten, lat, lng, bk] = s.split(',').map(x => x.trim()); return { ten, lat: +lat, lng: +lng, ban_kinh: +bk || 150 }; }),
-      bua_an: bua, tien_com: +$('#tc').value, ngay_chay: $('#chay').value.split(/\s+/).filter(Boolean), luu_anh_ngay: +$('#la').value, lam_tron_tc: $('#lt').checked,
+      bua_an: bua, tien_com: +$('#tc').value, ngay_chay: $('#chay').value.split(/\s+/).filter(Boolean), luu_anh_ngay: +$('#la').value, lam_tron_tc: $('#lt').checked, muc_chuyen_can: +$('#mcc').value,
       ca_lam: [...el.querySelectorAll('tr[data-ma]')].map(r => ({ ma: r.dataset.ma, ...Object.fromEntries([...r.querySelectorAll('input')].map(i => [i.name, i.value])) })),
     });
     bao('Đã lưu cài đặt');
