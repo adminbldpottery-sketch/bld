@@ -205,7 +205,7 @@ async function xuLy(req, env, url) {
   const toi = await toiLa(req);
   if (!toi) throw new Loi(401, 'Chưa đăng nhập');
 
-  if (dd === '/api/toi') return { toi: gonNV(toi), cong_ty: await cauHinh('ten_cong_ty', ''), bua_an: await cauHinh('bua_an', []), muc_cc: +(await cauHinh('muc_chuyen_can', 1200000)), vai_quyen: Object.fromEntries(Object.entries(VAI_TRO).map(([k, v]) => [k, v.quyen])), tb_moi: (await one(`select count(*) n from thong_bao t where ${TB_CHO_TOI} and not exists (select 1 from thong_bao_doc d where d.tb_id=t.id and d.nv_id=?)`, toi.bo_phan || '', toi.id)).n };
+  if (dd === '/api/toi') return { toi: gonNV(toi), dia_diem: toi.cho_cham_dt ? await cauHinh('dia_diem', []) : [], cong_ty: await cauHinh('ten_cong_ty', ''), bua_an: await cauHinh('bua_an', []), muc_cc: +(await cauHinh('muc_chuyen_can', 1200000)), vai_quyen: Object.fromEntries(Object.entries(VAI_TRO).map(([k, v]) => [k, v.quyen])), tb_moi: (await one(`select count(*) n from thong_bao t where ${TB_CHO_TOI} and not exists (select 1 from thong_bao_doc d where d.tb_id=t.id and d.nv_id=?)`, toi.bo_phan || '', toi.id)).n };
 
   // ===== THÔNG BÁO =====
   if (dd === '/api/toi/thong-bao' && m === 'GET') {
@@ -265,18 +265,20 @@ async function xuLy(req, env, url) {
     if (!toi.cho_cham_dt) throw cam('Bạn chưa được bật chấm công bằng điện thoại. Hãy chấm ở máy MITA hoặc máy tính bảng.');
     if (!body.anh) throw sai('Cần chụp ảnh khuôn mặt');
     if (!body.may) throw sai('Thiếu mã điện thoại');
+    if (body.lat == null || body.lng == null || !isFinite(+body.lat) || !isFinite(+body.lng)) throw sai('Cần bật định vị (GPS) để chấm công bằng điện thoại');
     if (toi.may_dt && toi.may_dt !== body.may) throw cam('Điện thoại này chưa được đăng ký cho bạn. Nhờ phòng nhân sự gỡ máy cũ.');
     if (!toi.may_dt) await run('update nhan_vien set may_dt=? where id=?', body.may, toi.id);
+    // Chỉ tính công khi đứng trong khu vực xưởng (địa điểm GPS trong Cài đặt). Ngoài xưởng: chỉ người được bật "chấm ngoài" (tài xế, công tác) — chờ duyệt.
+    const dsDD = await cauHinh('dia_diem', []), acc = +body.acc || 0;
+    if (acc > 100) throw sai(`Vị trí GPS chưa chính xác (sai số ±${Math.round(acc)} m). Ra chỗ thoáng, bật Vị trí chính xác cao, chờ vài giây rồi bấm lại.`);
+    const gan = dsDD.map(d => ({ ...d, kc: khoangCach(d.lat, d.lng, +body.lat, +body.lng) })).sort((x, y) => x.kc - y.kc)[0];
+    const quaQR = body.qr && await kiemQR(body.qr), quaWifi = ip && (await cauHinh('ip_cong_ty', [])).includes(ip);
     let xac_thuc = null, can_duyet = 0;
-    if (body.qr && await kiemQR(body.qr)) xac_thuc = 'qr';
-    else if (ip && (await cauHinh('ip_cong_ty', [])).includes(ip)) xac_thuc = 'wifi';
-    else if (body.lat != null) {
-      const trong = (await cauHinh('dia_diem', [])).find(d => khoangCach(d.lat, d.lng, +body.lat, +body.lng) <= (d.ban_kinh || 150));
-      if (trong) { xac_thuc = 'gps'; can_duyet = 1; }
-      else if (toi.cham_ngoai) { xac_thuc = 'gps_ngoai'; can_duyet = 1; }
-    }
-    if (body.qr && !xac_thuc) throw sai('Mã QR đã hết hạn — quét lại mã đang hiện trên máy tính bảng');
-    if (!xac_thuc) throw cam('Không xác nhận được bạn đang ở công ty. Hãy quét mã QR trên máy tính bảng ở cổng hoặc bắt WiFi công ty.');
+    if (gan && gan.kc <= (gan.ban_kinh || 150)) xac_thuc = quaQR ? 'qr' : quaWifi ? 'wifi' : 'gps';
+    else if (toi.cham_ngoai) { xac_thuc = 'gps_ngoai'; can_duyet = 1; }
+    else if (!dsDD.length && (quaQR || quaWifi)) xac_thuc = quaQR ? 'qr' : 'wifi';   // công ty chưa cài vị trí xưởng: dùng QR/WiFi như cũ
+    if (!xac_thuc) throw cam(gan ? `Bạn đang ở ngoài khu vực xưởng (cách ${gan.ten || 'xưởng'} khoảng ${gan.kc < 1000 ? Math.round(gan.kc) + ' m' : (gan.kc / 1000).toFixed(1).replace('.', ',') + ' km'}). Chỉ chấm công được khi đang ở trong xưởng.`
+      : 'Công ty chưa cài vị trí xưởng — nhờ quản trị vào Cài đặt → Địa điểm GPS.');
     const anh = await luuAnh(env, toi.ma, 'dt', body.anh);
     const kq = await ghiLuot(toi, 'dien_thoai', { thiet_bi: body.may.slice(0, 12), anh, lat: body.lat, lng: body.lng, ip, xac_thuc, can_duyet });
     return { ok: true, luc: kq.luc, trung: !!kq.trung, xac_thuc };

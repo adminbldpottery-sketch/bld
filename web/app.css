@@ -204,3 +204,9 @@ a.tb-moi{display:block;text-decoration:none;color:inherit;border-left:4px solid 
 @media(max-width:600px){.bd-cot{gap:2px!important}.bd-cot-so,.bd-cot-ten{font-size:10.5px}
   .bd-cot.nhieu .bd-cot-so{display:none}.bd-cot.nhieu .bd-cot-o:nth-child(even) .bd-cot-ten{visibility:hidden}}
 @media(max-width:600px){.an-dt-nho{display:none}}
+
+/* selfie + bản đồ chấm công điện thoại */
+.ban-do{width:100%;border:1px solid var(--vien);border-radius:10px;display:block;margin-bottom:4px}
+.anh-bd{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:12px;align-items:start}
+.anh-bd img{width:100%;border-radius:10px}
+@media (max-width:640px){.anh-bd{grid-template-columns:1fr}}

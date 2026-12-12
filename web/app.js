@@ -85,7 +85,7 @@ function inHuongDanCai() {
 
 // ---------------- đăng nhập ----------------
 async function batDau() {
-  try { const j = await api('toi'); TOI = j.toi; CTY = j.cong_ty; BUA = j.bua_an; TB_MOI = j.tb_moi || 0; VAI_Q = j.vai_quyen || {}; CH_CC = j.muc_cc ?? 1200000; } catch { TOI = null; }
+  try { const j = await api('toi'); TOI = j.toi; CTY = j.cong_ty; BUA = j.bua_an; TB_MOI = j.tb_moi || 0; DIA_DIEM = j.dia_diem || []; VAI_Q = j.vai_quyen || {}; CH_CC = j.muc_cc ?? 1200000; } catch { TOI = null; }
   if (!TOI) return manDangNhap();
   $('#dang-nhap').innerHTML = ''; $('#khung').classList.remove('an'); $('#dau-dt').style.removeProperty('display');
   veMenu(); diToi(); nhacThongBao();
@@ -314,31 +314,59 @@ async function trangNha(el) {
    <div class="luoi"><a class="o-so" href="#luong-toi">Phiếu lương →</a><a class="o-so" href="#phep-toi">Xin nghỉ phép →</a><a class="o-so" href="#cong-toi">Bảng công →</a></div>`;
 }
 
-let LUONG_CAM = null;
+let LUONG_CAM = null, DIA_DIEM = [];
+const kcGPS = (a, b, c, d) => { const R = 6371000, r = Math.PI / 180, x = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
+const docKC = m => m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(1).replace('.', ',') + ' km';
 const tatCam = () => { LUONG_CAM?.getTracks().forEach(t => t.stop()); LUONG_CAM = null; };
 window.addEventListener('hashchange', tatCam);
-function chupAnh(video, rong = 480) {
-  const c = document.createElement('canvas'), tl = video.videoHeight / video.videoWidth;
-  c.width = rong; c.height = Math.round(rong * tl); c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
+function chupAnh(video, rong = 480, dong = []) {
+  const c = document.createElement('canvas'), tl = video.videoHeight / video.videoWidth, g = c.getContext('2d');
+  c.width = rong; c.height = Math.round(rong * tl); g.drawImage(video, 0, 0, c.width, c.height);
+  if (dong.length) {   // in giờ + vị trí lên ảnh (kiểu camera timestamp)
+    const h = 20 * dong.length + 12; g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, c.height - h, c.width, h);
+    g.fillStyle = '#fff'; g.font = '600 15px system-ui,sans-serif'; dong.forEach((t, i) => g.fillText(t, 10, c.height - h + 22 + i * 20));
+  }
   return c.toDataURL('image/jpeg', 0.7);
 }
+// bản đồ nhỏ OpenStreetMap (không cần key)
+const banDo = (lat, lng, cao = 220) => { const d = 0.003; return `<iframe class="ban-do" style="height:${cao}px" loading="lazy" src="https://www.openstreetmap.org/export/embed.html?bbox=${lng - d},${lat - d},${+lng + d},${+lat + d}&layer=mapnik&marker=${lat},${lng}"></iframe><div class="mo" style="font-size:12px"><a target="_blank" href="https://maps.google.com/?q=${lat},${lng}">Mở Google Maps</a> · ${(+lat).toFixed(5)}, ${(+lng).toFixed(5)}</div>`; };
 const maMay = () => localStorage.ma_may ||= crypto.getRandomValues(new Uint32Array(4)).join('-');
 async function trangCham(el) {
   const qr = sessionStorage.qr || '';
   el.innerHTML = `<h1>Chấm công</h1><div class="the" style="text-align:center">
-   ${qr ? '<div class="nhan xanh" style="margin-bottom:10px">Đã quét mã QR ở cổng ✓</div>' : '<p class="mo" style="margin-top:0">Ở công ty: dùng camera điện thoại quét <b>mã QR trên máy tính bảng ở cổng</b>, hoặc bắt WiFi công ty.</p>'}
+   <p class="mo" style="margin-top:0">Chỉ chấm được khi bạn <b>đang ở trong khu vực xưởng</b>. Bật Vị trí (GPS) trên điện thoại.</p>
    <div class="cam"><video id="v" playsinline autoplay muted></video></div>
-   <p class="mo" id="tt">Đang mở camera…</p><button class="nut chinh to" id="bam" disabled style="max-width:360px">Chụp & chấm công</button></div>`;
+   <p class="mo" id="tt">Đang mở camera…</p><p class="mo" id="vt" style="margin-top:-6px">📍 Đang lấy vị trí…</p><div id="bd" style="max-width:360px;margin:0 auto 10px"></div>
+   <button class="nut chinh to" id="bam" disabled style="max-width:360px">Chụp & chấm công</button></div>`;
   try { LUONG_CAM = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 640 } }); $('#v').srcObject = LUONG_CAM; $('#tt').textContent = 'Nhìn thẳng vào camera'; $('#bam').disabled = false; }
   catch { $('#tt').textContent = 'Không mở được camera — cho phép trình duyệt dùng camera rồi tải lại trang.'; return; }
-  let viTri = null;
-  navigator.geolocation?.getCurrentPosition(p => viTri = p.coords, () => {}, { enableHighAccuracy: true, timeout: 10000 });
+  let viTri = null, loiVT = '', daVe = false;
+  const capVT = p => {
+    viTri = p.coords; loiVT = '';
+    const vt = $('#vt'); if (!vt) return;
+    const gan = DIA_DIEM.map(d => ({ ...d, kc: kcGPS(d.lat, d.lng, viTri.latitude, viTri.longitude) })).sort((x, y) => x.kc - y.kc)[0];
+    const trong = gan && gan.kc <= (gan.ban_kinh || 150), mo = viTri.accuracy > 100 ? ` · sai số ±${Math.round(viTri.accuracy)} m, đang chờ chính xác hơn…` : '';
+    vt.innerHTML = !gan ? `📍 Đã có vị trí (±${Math.round(viTri.accuracy)} m)`
+      : trong ? `<span class="nhan xanh">✓ Đang ở trong ${esc(gan.ten || 'xưởng')}</span>${mo}`
+      : `<span class="nhan ${TOI.cham_ngoai ? 'vang' : 'do'}">Ngoài khu vực xưởng · cách ${docKC(gan.kc)}</span>${TOI.cham_ngoai ? ' — lượt chấm sẽ chờ duyệt' : ''}${mo}`;
+    $('#bam').disabled = !LUONG_CAM || (gan && !trong && !TOI.cham_ngoai);
+    if (!daVe) { daVe = true; $('#bd').innerHTML = banDo(viTri.latitude, viTri.longitude, 160); }
+  };
+  const loiGPS = e => { loiVT = e.code === 1 ? 'Bạn đã chặn định vị. Vào cài đặt trình duyệt → cho phép Vị trí cho trang này rồi tải lại.' : 'Chưa lấy được vị trí — bật GPS/Vị trí trên điện thoại.'; const vt = $('#vt'); if (vt && !viTri) vt.innerHTML = `<span style="color:#c0392b">📍 ${loiVT}</span>`; };
+  const theo = navigator.geolocation?.watchPosition(capVT, loiGPS, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
+  if (theo == null) loiGPS({ code: 2 });
+  window.addEventListener('hashchange', () => navigator.geolocation?.clearWatch(theo), { once: true });
+  const choVT = async () => { for (let i = 0; i < 20 && !viTri; i++) await new Promise(r => setTimeout(r, 500)); return viTri; };
   $('#bam').onclick = thu_(async () => {
-    $('#bam').disabled = true; $('#tt').textContent = 'Đang gửi…';
+    $('#bam').disabled = true; $('#tt').textContent = viTri ? 'Đang gửi…' : 'Đang chờ vị trí GPS…';
     try {
-      const kq = await api('toi/cham', { anh: chupAnh($('#v')), may: maMay(), qr, lat: viTri?.latitude, lng: viTri?.longitude });
-      sessionStorage.removeItem('qr'); tatCam();
-      el.querySelector('.the').innerHTML = `<div style="font-size:48px">✓</div><div class="so-lon">${esc(kq.luc.slice(11, 16))}</div><p>${kq.trung ? 'Bạn vừa chấm rồi — giữ lượt trước.' : 'Đã chấm công'} · ${{ qr: 'quét QR', wifi: 'WiFi công ty', gps: 'vị trí GPS', gps_ngoai: 'ngoài công ty (chờ duyệt)' }[kq.xac_thuc] || ''}</p><a class="nut" href="#nha">Về trang chủ</a>`;
+      if (!await choVT()) throw new Error(loiVT || 'Chưa lấy được vị trí GPS. Bật Vị trí trên điện thoại rồi bấm lại.');
+      $('#tt').textContent = 'Đang gửi…';
+      const gio = new Date().toLocaleString('vi-VN', { hour12: false });
+      const anh = chupAnh($('#v'), 480, [`${TOI.ma} · ${gio}`, `${viTri.latitude.toFixed(5)}, ${viTri.longitude.toFixed(5)} (±${Math.round(viTri.accuracy)}m)`]);
+      const kq = await api('toi/cham', { anh, may: maMay(), qr, lat: viTri.latitude, lng: viTri.longitude, acc: viTri.accuracy });
+      sessionStorage.removeItem('qr'); tatCam(); navigator.geolocation?.clearWatch(theo);
+      el.querySelector('.the').innerHTML = `<div style="font-size:48px">✓</div><div class="so-lon">${esc(kq.luc.slice(11, 16))}</div><p>${kq.trung ? 'Bạn vừa chấm rồi — giữ lượt trước.' : 'Đã chấm công'} · ${{ qr: 'trong xưởng', wifi: 'trong xưởng', gps: 'trong xưởng', gps_ngoai: 'ngoài xưởng (chờ duyệt)' }[kq.xac_thuc] || ''}</p><a class="nut" href="#nha">Về trang chủ</a>`;
     } catch (e) { $('#bam').disabled = false; $('#tt').textContent = ''; throw e; }
   });
 }
@@ -1431,9 +1459,14 @@ async function trangLuot(el) {
     const ds = await api(`cham-cong/luot?ngay=${$('#ng').value}&nguon=${$('#ng2').value}${$('#cd').checked ? '&can_duyet=1' : ''}`);
     $('#kq').innerHTML = `<div class="cuon"><table><tr><th>Giờ</th><th>Nhân viên</th><th>Bộ phận</th><th>Nguồn</th><th>Xác thực</th><th>Ảnh</th><th></th></tr>
      ${ds.map(l => `<tr><td>${esc(l.luc.slice(11, 16))}</td><td>${esc(l.ma)} – ${esc(l.ho_ten)}</td><td>${esc(l.bo_phan)}</td><td>${esc({ kiosk: 'Máy tính bảng', dien_thoai: 'Điện thoại', mita: 'MITA', bang_cong_t11: 'Bảng công T11' }[l.nguon] || l.nguon)}</td>
-       <td>${esc(l.xac_thuc || '')}${l.lat ? ` <a target="_blank" href="https://maps.google.com/?q=${l.lat},${l.lng}">bản đồ</a>` : ''}</td><td>${l.anh ? `<button class="nut nho" data-anh="${esc(l.anh)}">Xem ảnh</button>` : ''}</td>
+       <td>${esc({ gps: 'Trong xưởng (GPS)', qr: 'Trong xưởng (QR)', wifi: 'Trong xưởng (WiFi)', gps_ngoai: 'Ngoài xưởng', the: 'Thẻ', go_ma: 'Gõ mã', mita: 'MITA' }[l.xac_thuc] || l.xac_thuc || '')}${l.lat ? ` <a target="_blank" href="https://maps.google.com/?q=${l.lat},${l.lng}">bản đồ</a>` : ''}</td><td>${l.anh || l.lat ? `<button class="nut nho" data-xem="${l.id}">${l.anh ? 'Xem ảnh' : ''}${l.anh && l.lat ? ' + ' : ''}${l.lat ? 'bản đồ' : ''}</button>` : ''}</td>
        <td>${l.can_duyet ? `<span class="nhan vang">Cần duyệt</span> ${co('cong_sua') ? `<button class="nut nho chinh" data-d="${l.id}">Duyệt</button> <button class="nut nho do" data-x="${l.id}">Xóa</button>` : ''}` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="mo">Không có lượt nào</td></tr>'}</table></div>`;
-    $('#kq').querySelectorAll('[data-anh]').forEach(b => b.onclick = thu_(async () => { const blob = await api('anh?k=' + encodeURIComponent(b.dataset.anh)); hop(`<img src="${URL.createObjectURL(blob)}" style="max-width:100%;border-radius:10px"><div class="hang" style="margin-top:10px"><button class="nut" data-dong>Đóng</button></div>`); }));
+    $('#kq').querySelectorAll('[data-xem]').forEach(b => b.onclick = thu_(async () => {
+      const l = ds.find(x => x.id === +b.dataset.xem), anh = l.anh ? URL.createObjectURL(await api('anh?k=' + encodeURIComponent(l.anh))) : '';
+      hop(`<h2 style="margin-top:0">${esc(l.ma)} – ${esc(l.ho_ten)} <span class="mo">${esc(ngayVN(l.luc.slice(0, 10)))} ${esc(l.luc.slice(11, 16))}</span></h2>
+        <div class="anh-bd" style="${anh && l.lat ? '' : 'grid-template-columns:1fr'}">${anh ? `<img src="${anh}">` : ''}${l.lat ? `<div>${banDo(l.lat, l.lng, 300)}</div>` : ''}</div>
+        <div class="hang" style="margin-top:10px"><button class="nut" data-dong>Đóng</button></div>`);
+    }));
     $('#kq').querySelectorAll('[data-d],[data-x]').forEach(b => b.onclick = thu_(async () => { await api('cham-cong/duyet-luot', { id: +(b.dataset.d || b.dataset.x), xoa: !!b.dataset.x }); ve(); }));
   };
   $('#ng').onchange = $('#ng2').onchange = $('#cd').onchange = thu_(ve); await ve();
