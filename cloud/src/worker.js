@@ -743,6 +743,24 @@ async function xuLy(req, env, url) {
     return { ok: true };
   }
 
+  if (dd === '/api/nghi/lo' && m === 'POST') {                  // nhập phép hàng loạt: [{ma (mã NV), ngay, loai}] — loai rỗng = xoá
+    chan(toi, 'cong_sua');
+    const ds = (Array.isArray(body.ds) ? body.ds : []).slice(0, 5000);
+    if (!ds.length) throw sai('Không có dòng nào');
+    const nvMa = new Map((await all('select id, ma from nhan_vien')).map(n => [n.ma, n.id]));
+    const stm = [], khong_co = new Set(), sai_dong = [];
+    for (const [i, x] of ds.entries()) {
+      const id = nvMa.get(String(x.ma || '').trim()), ngay = String(x.ngay || ''), loai = String(x.loai || '').trim().toUpperCase();
+      if (!id) { khong_co.add(String(x.ma || '')); continue; }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(ngay) || (loai && !MA_NGHI.includes(loai))) { sai_dong.push(i + 1); continue; }
+      stm.push(loai ? prep('insert into nghi(nv_id,ngay,ma,nguoi_nhap) values(?,?,?,?) on conflict(nv_id,ngay) do update set ma=excluded.ma, nguoi_nhap=excluded.nguoi_nhap', id, ngay, loai, toi.id)
+        : prep('delete from nghi where nv_id=? and ngay=?', id, ngay));
+    }
+    for (let i = 0; i < stm.length; i += 200) await batch(stm.slice(i, i + 200));
+    await ghiNhatKy(toi.id, 'nhap_nghi_lo', { so: stm.length });
+    return { ok: true, so: stm.length, khong_co_ma: [...khong_co].slice(0, 50), sai_dong: sai_dong.slice(0, 50) };
+  }
+
   // ---- đơn phép ----
   if (dd === '/api/don-phep' && m === 'GET') {
     chan(toi, 'phep_duyet');

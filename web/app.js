@@ -1359,7 +1359,7 @@ async function capNhatNgay(sau) {
 }
 async function trangBangCong(el) {
   el.innerHTML = `<h1>Bảng chấm công</h1><div class="hang khong-in" style="margin-bottom:12px">${oThang('th')}${await oBoPhan('bp')}<span class="gian"></span>
-   <button class="nut chinh" id="cap-nhat" title="Lấy ngay lượt chấm mới từ MitaPro">⟳ Cập nhật từ máy chấm công</button>${co('cong_sua') ? '<button class="nut" id="nhap">Nhập file máy MITA</button>' : ''}<button class="nut" id="xuat">Xuất Excel</button><button class="nut" id="in">In</button></div>
+   <button class="nut chinh" id="cap-nhat" title="Lấy ngay lượt chấm mới từ MitaPro">⟳ Cập nhật từ máy chấm công</button>${co('cong_sua') ? '<button class="nut" id="phep">+ Nhập phép</button><button class="nut" id="nhap">Nhập file máy MITA</button>' : ''}<button class="nut" id="xuat">Xuất Excel</button><button class="nut" id="in">In</button></div>
    <p class="mo khong-in" style="margin-top:0">Bấm vào một ô ngày để sửa giờ vào/ra hoặc ghi nghỉ phép. Ô đỏ = thiếu giờ ra, vàng = đi trễ.</p><div id="kq"></div>`;
   let t;
   const ve = async () => {
@@ -1380,6 +1380,7 @@ async function trangBangCong(el) {
     ...t.dong.flatMap(d => [[d.ma, d.ho_ten, d.bo_phan, 'HC', ...d.ngay.map(x => x.n || x.hc || ''), d.gio_hc, d.ngay_cong, d.gio_tc, d.gio_tc_cn, d.lan_com, d.phep_nam, d.co_phep, d.khong_phep, d.chuyen_can],
       ['', '', '', 'TC', ...d.ngay.map(x => x.tc || '')]])]);
   $('#nhap') && ($('#nhap').onclick = thu_(() => nhapMITA(ve)));
+  $('#phep') && ($('#phep').onclick = () => nhapPhep(t, ve));
   $('#cap-nhat').onclick = thu_(() => capNhatNgay(ve));
   await ve();
 }
@@ -1416,6 +1417,54 @@ function xemMotNguoi(t, i, taiLai) {
       addEventListener('afterprint', () => { an.forEach(e => e.classList.remove('khong-in')); v.remove(); }, { once: true });
       print();
     };
+  });
+}
+// nhập phép: 1 người nhiều ngày, hoặc nhiều người từ file Excel (Mã NV · Ngày · Loại)
+function nhapPhep(t, xong) {
+  const LOAI = ['PN', 'PN2', 'CP', 'CP2', 'KP', 'KP2', 'OM', 'BN', 'QBT', 'L'];
+  const dau = t.ngay[0], cuoi = t.ngay.at(-1);
+  hop(`<h2 style="margin-top:0">Nhập phép</h2>
+   <div class="the" style="margin:0 0 12px"><b>Cách 1 — Một người, một hoặc nhiều ngày</b>
+    <form id="f1" class="form" style="margin-top:8px">
+     <label class="o" style="grid-column:1/-1">Nhân viên (gõ mã hoặc tên)<input name="nv" list="ds-nv" required placeholder="vd 00220 hoặc Nam"><datalist id="ds-nv">${t.dong.map(d => `<option value="${esc(d.ma)} – ${esc(d.ho_ten)}">`).join('')}</datalist></label>
+     <label class="o">Loại nghỉ<select name="loai">${LOAI.map(k => `<option value="${k}">${k} – ${MA_NGHI[k]}</option>`).join('')}<option value="">(Xoá phép đã nhập)</option></select></label>
+     <label class="o">Từ ngày<input type="date" name="tu" value="${homNay() >= dau && homNay() <= cuoi ? homNay() : dau}" required></label>
+     <label class="o">Đến ngày<input type="date" name="den" required></label>
+     <label style="align-self:end"><input type="checkbox" name="bo_cn" checked> Bỏ qua Chủ nhật</label>
+    </form><div class="hang" style="margin-top:8px"><button class="nut chinh" id="l1">Lưu phép</button><span class="mo" id="tt1"></span></div></div>
+   <div class="the" style="margin:0"><b>Cách 2 — Nhiều người từ file Excel</b>
+    <p class="mo" style="margin:4px 0 8px">File có 3 cột: <b>Mã NV</b> · <b>Ngày</b> (dd/mm/yyyy) · <b>Loại</b> (PN, PN2, CP, CP2, KP, KP2, OM, BN, QBT, L). Mỗi ngày nghỉ một dòng. Để trống cột Loại = xoá phép ngày đó.</p>
+    <div class="hang"><button class="nut" id="mau">Tải file mẫu</button><button class="nut chinh" id="chon">Chọn file Excel để nhập</button></div></div>
+   <p class="mo" style="font-size:13px">PN = phép năm (cộng 8 giờ HC) · CP = nghỉ có phép · KP = không phép · số 2 = nửa ngày · OM = ốm · BN = báo nghỉ · QBT = quên bấm thẻ · L = lễ.</p>
+   <div class="hang"><span class="gian"></span><button class="nut" data-dong>Đóng</button></div>`, d => {
+    const f = d.querySelector('#f1');
+    f.tu.onchange = () => { if (!f.den.value || f.den.value < f.tu.value) f.den.value = f.tu.value; };
+    f.tu.onchange();
+    const gui = async (ds, tt) => {
+      const r = await api('nghi/lo', { ds });
+      const kq = `Đã lưu ${r.so} ngày` + (r.khong_co_ma.length ? ` · mã không có: ${r.khong_co_ma.join(', ')}` : '') + (r.sai_dong.length ? ` · dòng sai: ${r.sai_dong.join(', ')}` : '');
+      bao(kq); if (tt) tt.textContent = kq; await xong(); return r;
+    };
+    d.querySelector('#l1').onclick = thu_(async () => {
+      const ma = (f.nv.value.match(/^\s*(\S+)/) || [])[1], nv = t.dong.find(x => x.ma === ma) || t.dong.find(x => x.ho_ten.toLowerCase() === f.nv.value.trim().toLowerCase());
+      if (!nv) throw new Error('Chọn nhân viên trong danh sách gợi ý');
+      if (!f.tu.value || !f.den.value || f.den.value < f.tu.value) throw new Error('Chọn từ ngày – đến ngày');
+      const ngay = []; for (let g = f.tu.value; g <= f.den.value; g = congNgayJS(g, 1)) if (!(f.bo_cn.checked && thu(g) === 'CN')) ngay.push(g);
+      if (ngay.length > 62) throw new Error('Tối đa 62 ngày mỗi lần');
+      await gui(ngay.map(g => ({ ma: nv.ma, ngay: g, loai: f.loai.value })), d.querySelector('#tt1'));
+    });
+    d.querySelector('#mau').onclick = () => xuatExcel('mau-nhap-phep.xlsx', [['Mã NV', 'Ngày', 'Loại'], [t.dong[0]?.ma || '00220', ngayVN(dau), 'PN'], [t.dong[0]?.ma || '00220', ngayVN(congNgayJS(dau, 1)), 'CP2']]);
+    d.querySelector('#chon').onclick = thu_(async () => {
+      const fi = await chonFile('.xlsx,.xls,.csv'); if (!fi) return;
+      const wb = await docExcel(fi), ws = wb.Sheets[wb.SheetNames[0]], hang = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true });
+      const ngayO = v => { if (v instanceof Date) return new Date(v.getTime() - v.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); if (typeof v === 'number') return new Date(Math.round((v - 25569) * 864e5)).toISOString().slice(0, 10);
+        const m = String(v ?? '').trim().match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/) || String(v ?? '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/); if (!m) return '';
+        return m[1].length === 4 ? `${m[1]}-${m[2]}-${m[3]}` : `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; };
+      const ds = hang.filter(r => r && r.length && /\d/.test(String(r[0] ?? '')) && ngayO(r[1])).map(r => ({ ma: String(r[0]).trim().padStart(5, '0'), ngay: ngayO(r[1]), loai: String(r[2] ?? '').trim() }));
+      if (!ds.length) throw new Error('Không đọc được dòng nào — file cần 3 cột Mã NV · Ngày · Loại');
+      if (!confirm(`Nhập ${ds.length} dòng phép từ file "${fi.name}"?`)) return;
+      await gui(ds);
+    });
   });
 }
 function suaCong(nv, ngay, x, xong) {
