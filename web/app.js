@@ -1600,7 +1600,7 @@ async function trangKiosk(el) {
    <div class="luoi" style="margin-bottom:14px">
     <a class="o-so" style="text-decoration:none;color:inherit" href="#" data-cuon="mita-tu-dong"><b>① Tự động từ MitaPro</b><div class="mo">Chạy ngầm trên máy tính cài MitaPro, 5 phút/lần. Nên dùng.</div></a>
     <a class="o-so" style="text-decoration:none;color:inherit" href="#" data-cuon="nhap-excel"><b>② Nhập file Excel</b><div class="mo">Xuất từ phần mềm MITA rồi tải lên. Dùng khi chưa cài cách ①.</div></a>
-    <a class="o-so" style="text-decoration:none;color:inherit" href="#" data-cuon="may-bang"><b>③ Máy tính bảng ở cổng</b><div class="mo">Chấm bằng mã QR và ảnh khuôn mặt.</div></a>
+    <a class="o-so" style="text-decoration:none;color:inherit" href="#" data-cuon="may-bang"><b>③ Máy tính bảng ở cổng</b><div class="mo">Máy tính bảng Android (Samsung…) đặt ở cổng: quét thẻ nhân viên hoặc gõ mã, tự chụp ảnh.</div></a>
    </div>
    <div class="the" id="mita-tu-dong"><h2 style="margin-top:0">① MitaPro → app (tự động)</h2>
     <p style="margin-top:0">Chương trình nhỏ chạy ngầm trên <b>máy tính đang cài phần mềm MitaPro</b>. Cứ 5 phút nó <b>đọc dữ liệu chấm công của MitaPro</b> (SQL Server <code>.\\SQLEXPRESS</code> · <code>MITACOSQL</code>) rồi gửi lên app theo <b>mã nhân viên</b> (mã chấm công 32 → mã NV 00928). Chỉ đọc, không sửa gì trong MitaPro.</p>
@@ -1615,10 +1615,20 @@ async function trangKiosk(el) {
    <div class="the" id="nhap-excel"><h2 style="margin-top:0">② Nhập file Excel từ phần mềm MITA</h2>
     <p style="margin-top:0">Trong phần mềm chấm công MITA trên máy tính: tải dữ liệu từ máy vân tay → xuất báo cáo <b>Excel</b> (dạng "Vân tay": MSNV · Ngày · Giờ vào · Giờ ra, hoặc dạng nhật ký: Mã · Thời gian) → bấm nút dưới đây chọn file.</p>
     ${co('cong_sua') ? '<button class="nut chinh" id="nhap-mita">Chọn file Excel để nhập</button>' : '<p class="mo">Bạn không có quyền sửa công nên không nhập file được.</p>'}</div>
-   <div class="the" id="may-bang"><h2 style="margin-top:0">③ Máy tính bảng ở cổng</h2><p style="margin-top:0">Trên máy tính bảng, mở <b>${esc(location.origin)}/kiosk.html</b> và nhập <b>mã ghép</b> bên dưới. Mỗi mã dùng một lần.</p>
+   <div class="the" id="may-bang"><h2 style="margin-top:0">③ Máy tính bảng ở cổng (Android — Samsung…)</h2>
+    <div class="kb-cai"><div><ol style="line-height:1.7;padding-left:20px;margin-top:0">
+     <li>Bấm <b>+ Thêm máy</b> bên dưới (đặt tên, vd "Cổng chính") để lấy <b>mã ghép</b>.</li>
+     <li>Trên máy tính bảng mở <b>Chrome</b>, quét mã QR bên cạnh bằng camera (hoặc gõ <b>${esc(location.origin)}/kiosk.html</b>) → nhập mã ghép → <b>Ghép máy</b>. Cho phép dùng <b>camera</b>.</li>
+     <li>Chrome: bấm <b>⋮</b> → <b>Thêm vào màn hình chính</b> (hoặc <b>Cài đặt ứng dụng</b>) → mở lại từ biểu tượng <b>"Máy chấm công"</b> — chạy toàn màn hình.</li>
+     <li><b>Khoá máy vào app</b> để nhân viên không thoát ra: Samsung → <b>Cài đặt → Bảo mật và quyền riêng tư → Cài đặt bảo mật khác → Ghim ứng dụng</b> → bật. Mở app chấm công → nút <b>Gần đây</b> (☰) → bấm biểu tượng app → <b>Ghim ứng dụng này</b>. (Bỏ ghim: giữ đồng thời <b>Quay lại + Gần đây</b>.)</li>
+     <li><b>Không cho tắt màn hình:</b> Cài đặt → Màn hình → <b>Thời gian chờ màn hình</b> → lâu nhất; cắm <b>sạc thường trực</b>; đặt máy ngang, camera trước ngang tầm mặt.</li>
+     <li>In <b>thẻ nhân viên có mã QR</b> (Hồ sơ nhân viên → <b>In thẻ QR</b>) — đưa thẻ trước camera là chấm, không cần gõ.</li></ol>
+     <p class="mo" style="margin:0">Mất mạng vẫn chấm được: máy lưu lại kèm giờ, có mạng tự gửi (lượt đó chờ duyệt). Mỗi lượt có ảnh in sẵn mã NV + giờ — xem ở <b>Lượt quẹt & ảnh</b>.</p></div>
+     <div style="text-align:center"><div id="qr-kiosk"></div><div class="mo" style="font-size:12px">Quét bằng máy tính bảng để mở trang chấm công cổng</div></div></div>
     <form class="hang" id="f"><input name="ten" placeholder="Tên máy, vd: Cổng chính" required><button class="nut chinh">+ Thêm máy</button></form>
     ${bang.length ? `<div class="cuon" style="margin-top:10px"><table><tr><th>Máy</th><th>Trạng thái</th><th>Mã ghép</th><th></th></tr>${bang.map(k => `<tr><td>${esc(k.ten)}</td><td>${k.da_ghep ? '<span class="nhan xanh">Đang hoạt động</span>' : '<span class="nhan vang">Chờ ghép</span>'}</td><td><b>${esc(k.ma_ghep || '')}</b></td><td>${nut(k)}</td></tr>`).join('')}</table></div>` : ''}</div>`;
   el.querySelectorAll('[data-cuon]').forEach(a => a.onclick = e => { e.preventDefault(); document.getElementById(a.dataset.cuon).scrollIntoView({ behavior: 'smooth' }); });
+  try { const q = qrcode(0, 'M'); q.addData(location.origin + '/kiosk.html'); q.make(); el.querySelector('#qr-kiosk').innerHTML = q.createImgTag(5, 8); } catch { }
   el.querySelector('#cap-nhat')?.addEventListener('click', thu_(() => capNhatNgay(() => trangKiosk(el))));
   el.querySelector('#nhap-mita')?.addEventListener('click', thu_(() => nhapMITA(() => bao('Đã nhập — xem ở Bảng chấm công / Lượt quẹt'))));
   el.querySelectorAll('#f,#f-mita').forEach(f => f.onsubmit = thu_(async e => { e.preventDefault(); await api('kiosk', Object.fromEntries(new FormData(e.target))); trangKiosk(el); }));

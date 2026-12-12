@@ -184,6 +184,12 @@ async function xuLy(req, env, url) {
     const k = await kioskTuHeader(req);
     return { qr: await taoQR(k), het_sau: KHE - Math.floor(Date.now() / 1000) % KHE, ten: k.ten, gio: bayGio() };
   }
+  if (dd === '/api/kiosk/nv') {                                 // máy cổng: gõ mã → hiện tên để nhân viên xác nhận trước khi chụp mặt
+    await kioskTuHeader(req);
+    const nv = await one(`select ho_ten, bo_phan from nhan_vien where ma=? and ${conLam(homNay())}`, String(q.get('ma') || '').replace(/^BLD:/, '').trim());
+    if (!nv) throw sai('Không tìm thấy mã nhân viên ' + (q.get('ma') || ''));
+    return nv;
+  }
   if (dd === '/api/kiosk/cham' && m === 'POST') {
     const k = await kioskTuHeader(req);
     const ma = String(body.ma || '').replace(/^BLD:/, '').trim();
@@ -196,6 +202,7 @@ async function xuLy(req, env, url) {
       if (body.luc_may > bayGio() || body.luc_may < congNgay(homNay(), -2)) throw sai('Giờ trên máy tính bảng không hợp lệ');
       luc = body.luc_may; can_duyet = 1;
     }
+    if (body.khong_mat) can_duyet = 1;                            // máy không thấy khuôn mặt trong ảnh → quản lý xem lại
     const anh = await luuAnh(env, nv.ma, 'kiosk', body.anh);
     const kq = await ghiLuot(nv, 'kiosk', { luc, thiet_bi: k.ten, anh, ip, xac_thuc: body.the ? 'the' : 'go_ma', can_duyet });
     return { ok: true, ho_ten: nv.ho_ten, bo_phan: nv.bo_phan, luc: kq.luc, trung: !!kq.trung };

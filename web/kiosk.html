@@ -4,13 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#1f3a2d">
+<link rel="manifest" href="/kiosk.webmanifest">
+<link rel="icon" href="/icon/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <title>Máy chấm công — Bằng Lăng Đá</title>
 <style>
 *{box-sizing:border-box}html,body{margin:0;height:100%;background:#13251c;color:#eef5f0;font:18px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;user-select:none}
 .man{display:grid;grid-template-columns:1fr 1.15fr;gap:22px;height:100%;padding:22px}
 .khoi{background:#1d3529;border-radius:18px;padding:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:0}
 #gio{font-size:64px;font-weight:700;letter-spacing:1px}#ngay{opacity:.75}
-#qr{background:#fff;padding:12px;border-radius:12px;width:min(300px,34vw);aspect-ratio:1}#qr img{width:100%;height:100%;image-rendering:pixelated}
+#gio{font-size:96px}.huong-dan{display:grid;gap:12px;font-size:20px;margin-top:10px;max-width:420px}.huong-dan b{color:#9fe0bb}
+.mang{font-size:14px;padding:4px 14px;border-radius:20px;background:#2e5241}.mang.co{background:#1f6b45}.mang.mat{background:#8a5a00}
 .goi-y{font-size:15px;opacity:.75;text-align:center;max-width:340px}
 video{width:100%;max-height:42vh;object-fit:cover;border-radius:14px;transform:scaleX(-1);background:#000}
 #o-ma{font-size:40px;letter-spacing:6px;text-align:center;width:100%;padding:8px;border-radius:12px;border:0;background:#0d1a14;color:#fff;min-height:64px}
@@ -18,11 +23,22 @@ video{width:100%;max-height:42vh;object-fit:cover;border-radius:14px;transform:s
 .phim button{font-size:28px;padding:12px 0;border:0;border-radius:12px;background:#2e5241;color:#fff}
 .phim button:active{background:#3e6e56}.phim .ok{background:#3f9d6c;font-weight:700}.phim .xoa{background:#5b3a35}
 #kq{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;font-size:30px;text-align:center;background:#1f6b45ee;z-index:9}
-#kq.loi{background:#8f2a22ee}#kq b{font-size:46px}
+#kq.loi{background:#8f2a22ee}#kq b{font-size:46px}.anh-kq{width:180px;border-radius:14px;border:3px solid #fff;margin-bottom:8px}
+#mat{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:12px;background:#0d1a14f2;z-index:8;text-align:center}
+#mat-ten b{font-size:40px}#mat-ten div{opacity:.75}
+.khung-mat{position:relative;height:min(52vh,520px);max-width:80vw;aspect-ratio:3/4;border-radius:20px;overflow:hidden;background:#000}
+.khung-mat video{width:100%;height:100%;max-height:none;object-fit:cover;border-radius:0}
+.oval{position:absolute;inset:12% 16%;border:5px dashed #f2c14e;border-radius:50%;transition:border-color .2s}.oval.thay{border:5px solid #3fe08a}
+#dem{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:120px;font-weight:800;text-shadow:0 2px 12px #000;pointer-events:none}
+#mat.chop .khung-mat{box-shadow:0 0 0 9999px #fff8}.nut-mat button:disabled{opacity:.5}
+#mat-ten .ma{opacity:.7;font-size:18px}
+.nut-mat{display:flex;gap:14px}.nut-mat button{font-size:26px;padding:16px 34px;border:0;border-radius:14px;color:#fff;background:#5b3a35}
+.nut-mat #nut-chup{background:#3f9d6c;font-weight:700;padding:16px 54px}
 #ghep{max-width:420px;margin:12vh auto;text-align:center}#ghep input{font-size:32px;text-align:center;width:100%;padding:10px;border-radius:10px;border:0;margin:14px 0}
 #ghep button{font-size:22px;padding:12px 30px;border:0;border-radius:10px;background:#3f9d6c;color:#fff}
+#giong{position:fixed;left:14px;right:14px;bottom:10px;background:#8a5a00;padding:10px 14px;border-radius:12px;font-size:15px;display:none;z-index:7}#giong a{color:#fff}
 #cho{position:fixed;top:10px;right:14px;font-size:14px;background:#8a5a00;padding:4px 12px;border-radius:20px;display:none}
-@media (orientation:portrait){.man{grid-template-columns:1fr;grid-template-rows:auto 1fr}#gio{font-size:44px}#qr{width:min(240px,50vw)}}
+@media (orientation:portrait){.man{grid-template-columns:1fr;grid-template-rows:auto 1fr}#gio{font-size:56px}.huong-dan{font-size:16px;gap:6px}}
 </style>
 </head>
 <body>
@@ -30,18 +46,20 @@ video{width:100%;max-height:42vh;object-fit:cover;border-radius:14px;transform:s
 <div class="man" id="man" style="display:none">
   <div class="khoi">
     <div id="ten-may" style="opacity:.7"></div><div id="gio">--:--</div><div id="ngay"></div>
-    <div id="qr"></div>
-    <div class="goi-y">Nhân viên được chấm bằng điện thoại: mở camera điện thoại, quét mã này.<br>Mã tự đổi sau mỗi 30 giây.</div>
+    <div class="huong-dan"><div><b>①</b> <b>Gõ mã nhân viên</b> rồi bấm <b>Chấm</b> (có thẻ QR thì đưa thẻ trước camera)</div><div><b>②</b> Kiểm tra <b>tên + bộ phận</b> hiện ra đúng là mình</div><div><b>③</b> Nhìn vào camera, bấm <b>📸 Chụp selfie</b> là xong</div></div>
+    <div id="mang" class="mang">Đang kết nối…</div>
   </div>
   <div class="khoi">
     <video id="v" playsinline autoplay muted></video>
-    <div class="goi-y" id="goi-y-the">Đưa thẻ nhân viên (mã QR) trước camera — hoặc gõ mã nhân viên</div>
+    <div class="goi-y" id="goi-y-the">Gõ mã nhân viên rồi bấm Chấm</div>
     <input id="o-ma" readonly placeholder="Mã NV">
     <div class="phim" id="phim"></div>
   </div>
 </div>
+<div id="mat"><div id="mat-ten"></div><div class="khung-mat"><video id="v2" playsinline autoplay muted></video><div class="oval"></div><div id="dem"></div></div><div id="mat-tt" style="font-size:20px">Đưa mặt vào khung</div>
+  <div class="nut-mat"><button id="nut-huy">Huỷ</button><button id="nut-chup">📸 Chụp selfie</button></div></div>
+<div id="giong">⚠️ Máy chưa có <b>giọng đọc tiếng Việt</b>. Samsung: <b>Cài đặt → Quản lý chung → Chuyển văn bản thành giọng nói</b> → Công cụ ưu tiên: <b>Google</b> → bấm ⚙ → <b>Cài đặt dữ liệu giọng nói → Tiếng Việt</b> → tải về. Rồi mở lại app. <a href="#" onclick="this.parentNode.style.display='none';return false">Ẩn</a></div>
 <div id="kq"></div><div id="cho"></div>
-<script src="lib/qrcode.js"></script>
 <script src="kiosk.js"></script>
 </body>
 </html>
