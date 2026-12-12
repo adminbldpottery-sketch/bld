@@ -1365,20 +1365,26 @@ async function trangBangCong(el) {
   const ve = async () => {
     t = await api(`cham-cong/bang?thang=${$('#th').value}&bo_phan=${encodeURIComponent($('#bp').value)}`);
     const dau = t.ngay.map(n => `<th class="o-ngay" style="${thu(n) === 'CN' ? 'background:#fde8e6' : ''}">${+n.slice(8)}<br><span class="mo">${thu(n)}</span></th>`).join('');
-    $('#kq').innerHTML = `<div class="ngang">${tieuDeIn('BẢNG CHẤM CÔNG THÁNG ' + $('#th').value.slice(5) + '/' + $('#th').value.slice(0, 4), $('#bp').value)}<div class="cuon" style="max-height:72vh"><table class="gon"><tr><th>Mã</th><th>Họ tên</th><th></th>${dau}<th class="so">Giờ HC</th><th class="so">Ngày công</th><th class="so">TC thường</th><th class="so">TC CN</th><th class="so">Cơm</th><th class="so">PN</th><th class="so">CP</th><th class="so">KP</th><th class="so">Chuyên cần</th></tr>
-     ${t.dong.map((d, i) => `<tr><td rowspan="2">${esc(d.ma)}</td><td rowspan="2" class="ten-nv" data-nv="${i}" title="Xem tổng thể tháng của người này"><a href="javascript:void 0">${esc(d.ho_ten)}</a><div class="mo">${esc(d.bo_phan)}</div></td><td class="mo">HC</td>
-       ${d.ngay.map((x, j) => `<td class="o-ngay" data-i="${i}" data-j="${j}" style="${x.l.includes('thieu_ra') ? 'background:#fbe0dd' : x.l.includes('tre') ? 'background:#fff1cf' : ''}">${x.n ? `<b>${esc(x.n)}</b>` : x.hc || ''}</td>`).join('')}
-       <td class="so" rowspan="2">${so(d.gio_hc)}</td><td class="so" rowspan="2">${so(d.ngay_cong)}</td><td class="so" rowspan="2">${so(d.gio_tc)}</td><td class="so" rowspan="2">${so(d.gio_tc_cn)}</td><td class="so" rowspan="2">${d.lan_com}</td><td class="so" rowspan="2">${so(d.phep_nam)}</td><td class="so" rowspan="2">${d.co_phep}</td><td class="so" rowspan="2">${d.khong_phep}</td><td class="so" rowspan="2">${tien(d.chuyen_can)}</td></tr>
-       <tr><td class="mo">TC</td>${d.ngay.map((x, j) => `<td class="o-ngay mo" data-i="${i}" data-j="${j}">${x.tc || ''}</td>`).join('')}</tr>`).join('')}</table></div>
+    const cn = n => thu(n) === 'CN' ? 'background:#fdf3f2;' : '';
+    $('#kq').innerHTML = `<div class="ngang">${tieuDeIn('BẢNG CHẤM CÔNG THÁNG ' + $('#th').value.slice(5) + '/' + $('#th').value.slice(0, 4), $('#bp').value)}<div class="cuon" style="max-height:72vh"><table class="gon bang-cong"><tr><th>STT</th><th>Mã</th><th>Họ tên</th><th>Ngày vào</th><th>Giờ làm việc</th><th></th>${dau}<th class="so">Tổng</th><th class="so">Ngày công</th><th class="so">TC thường</th><th class="so">TC CN</th><th class="so">Cơm</th><th class="so">PN</th><th class="so">CP</th><th class="so">KP</th><th class="so">Chuyên cần</th></tr>
+     ${t.dong.map((d, i) => `<tr class="dau-nv"><td rowspan="3" class="so">${i + 1}</td><td rowspan="3">${esc(d.ma)}</td><td rowspan="3" class="ten-nv" data-nv="${i}" title="Xem tổng thể tháng của người này"><a href="javascript:void 0">${esc(d.ho_ten)}</a><div class="mo">${esc(d.bo_phan)}</div></td>
+       <td rowspan="3" class="mo" style="white-space:nowrap">${d.ngay_vao ? ngayVN(d.ngay_vao) : ''}</td><td rowspan="3" class="mo" style="white-space:nowrap">${esc(d.gio_lam || '')}</td><td class="mo">HC</td>
+       ${d.ngay.map((x, j) => `<td class="o-ngay" data-i="${i}" data-j="${j}" style="${x.l.includes('thieu_ra') ? 'background:#fbe0dd' : x.l.includes('tre') ? 'background:#fff1cf' : cn(t.ngay[j])}">${x.hc || ''}</td>`).join('')}
+       <td class="so"><b>${so(d.gio_hc)}</b></td><td class="so" rowspan="3">${so(d.ngay_cong)}</td><td class="so" rowspan="3">${so(d.gio_tc)}</td><td class="so" rowspan="3">${so(d.gio_tc_cn)}</td><td class="so" rowspan="3">${d.lan_com}</td><td class="so" rowspan="3">${so(d.phep_nam)}</td><td class="so" rowspan="3">${d.co_phep}</td><td class="so" rowspan="3">${d.khong_phep}</td><td class="so" rowspan="3">${tien(d.chuyen_can)}</td></tr>
+       <tr><td class="mo">TC</td>${d.ngay.map((x, j) => `<td class="o-ngay mo" data-i="${i}" data-j="${j}" style="${cn(t.ngay[j])}">${x.tc || ''}</td>`).join('')}<td class="so">${so(d.gio_tc + d.gio_tc_cn)}</td></tr>
+       <tr class="dong-nghi"><td class="mo">Nghỉ</td>${d.ngay.map((x, j) => `<td class="o-ngay" data-i="${i}" data-j="${j}" style="${cn(t.ngay[j])}">${x.n ? `<b class="ma-nghi">${esc(x.n)}</b>` : ''}</td>`).join('')}<td class="so">${d.ngay.filter(x => x.n).length || ''}</td></tr>`).join('')}</table></div>
      <div class="chi-in ky"><div>Người lập</div><div>Kế toán</div><div>Giám đốc</div></div></div>`;
     if (co('cong_sua')) $('#kq').querySelectorAll('td[data-i]').forEach(o => o.onclick = () => suaCong(t.dong[o.dataset.i], t.ngay[o.dataset.j], t.dong[o.dataset.i].ngay[o.dataset.j], ve));
     $('#kq').querySelectorAll('td[data-nv]').forEach(o => o.onclick = () => xemMotNguoi(t, +o.dataset.nv, ve));
   };
   $('#th').onchange = $('#bp').onchange = thu_(ve);
   $('#in').onclick = () => print();
-  $('#xuat').onclick = () => xuatExcel(`bang-cong-${$('#th').value}.xlsx`, [['Mã', 'Họ tên', 'Bộ phận', 'Dòng', ...t.ngay.map(n => +n.slice(8)), 'Giờ HC', 'Ngày công', 'TC thường', 'TC CN', 'Lần cơm', 'Phép năm', 'Có phép', 'Không phép', 'Chuyên cần'],
-    ...t.dong.flatMap(d => [[d.ma, d.ho_ten, d.bo_phan, 'HC', ...d.ngay.map(x => x.n || x.hc || ''), d.gio_hc, d.ngay_cong, d.gio_tc, d.gio_tc_cn, d.lan_com, d.phep_nam, d.co_phep, d.khong_phep, d.chuyen_can],
-      ['', '', '', 'TC', ...d.ngay.map(x => x.tc || '')]])]);
+  // Excel: STT · Mã · Họ tên · Bộ phận · Ngày vào · Giờ làm việc · Dòng (HC/TC/Nghỉ) · từng ngày · Tổng dòng · tổng hợp tháng
+  $('#xuat').onclick = () => xuatExcel(`bang-cong-${$('#th').value}.xlsx`, [['STT', 'Mã', 'Họ tên', 'Bộ phận', 'Ngày vào', 'Giờ làm việc', 'Dòng', ...t.ngay.map(n => +n.slice(8)), 'Tổng giờ', 'Ngày công', 'Tổng giờ HC', 'TC thường', 'TC CN', 'Tổng giờ công (HC + TC)', 'Lần cơm', 'Phép năm', 'Có phép', 'Không phép', 'Chuyên cần'],
+    ...t.dong.flatMap((d, i) => [
+      [i + 1, d.ma, d.ho_ten, d.bo_phan, d.ngay_vao ? ngayVN(d.ngay_vao) : '', d.gio_lam || '', 'HC', ...d.ngay.map(x => x.hc || ''), d.gio_hc, d.ngay_cong, d.gio_hc, d.gio_tc, d.gio_tc_cn, Math.round((d.gio_hc + d.gio_tc + d.gio_tc_cn) * 100) / 100, d.lan_com, d.phep_nam, d.co_phep, d.khong_phep, d.chuyen_can],
+      ['', '', '', '', '', '', 'TC', ...d.ngay.map(x => x.tc || ''), Math.round((d.gio_tc + d.gio_tc_cn) * 100) / 100],
+      ['', '', '', '', '', '', 'Nghỉ', ...d.ngay.map(x => x.n || ''), d.ngay.filter(x => x.n).length || '']])]);
   $('#nhap') && ($('#nhap').onclick = thu_(() => nhapMITA(ve)));
   $('#phep') && ($('#phep').onclick = () => nhapPhep(t, ve));
   $('#cap-nhat').onclick = thu_(() => capNhatNgay(ve));

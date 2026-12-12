@@ -216,3 +216,4 @@ a.tb-moi{display:block;text-decoration:none;color:inherit;border-left:4px solid 
 .dd-so{width:96px;font-size:18px;font-weight:700;text-align:right}
 .kb-cai{display:grid;grid-template-columns:minmax(0,1fr) 190px;gap:16px;margin-bottom:12px}.kb-cai img{width:170px;image-rendering:pixelated}
 @media (max-width:640px){.kb-cai{grid-template-columns:1fr}}
+.bang-cong tr.dau-nv td{border-top:2px solid #b9cbbf}.bang-cong .ma-nghi{color:#8a3a10}.bang-cong tr.dong-nghi td{background-clip:padding-box}

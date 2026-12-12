@@ -74,7 +74,7 @@ export async function bangThang(thang, dsNV) {
     // ngày thường không có lượt chấm, chưa ghi lý do nghỉ (chỉ tính ngày đã qua, trong thời gian làm việc) — Nhân sự cần ghi CP/KP/PN…
     const vangChuaRo = ngayCong.filter(x => x.loi.includes('vang') && x.ngay < hn && (!nv.ngay_vao || x.ngay >= nv.ngay_vao) && (!nv.ngay_nghi || x.ngay < nv.ngay_nghi)).length;
     return {
-      id: nv.id, ma: nv.ma, ho_ten: nv.ho_ten, bo_phan: nv.bo_phan, to_nhom: nv.to_nhom, ca: nv.ca,
+      id: nv.id, ma: nv.ma, ho_ten: nv.ho_ten, bo_phan: nv.bo_phan, to_nhom: nv.to_nhom, ca: nv.ca, ngay_vao: nv.ngay_vao || '', gio_lam: ca ? `${ca.gio_vao}–${ca.gio_ra}` : '',
       ngay: ngayCong.map(x => ({ v: x.vao, r: x.ra, hc: x.hc, tc: x.tc + x.tc_cn, n: x.nghi, l: x.loi })),
       gio_hc, ngay_cong: Math.round(gio_hc / 8 * 100) / 100,
       gio_tc: Math.round((ngayCong.reduce((s, x) => s + x.tc, 0) + giaiLao) * 100) / 100,
