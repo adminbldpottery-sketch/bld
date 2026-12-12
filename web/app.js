@@ -1624,13 +1624,22 @@ async function trangKiosk(el) {
   el.querySelectorAll('#f,#f-mita').forEach(f => f.onsubmit = thu_(async e => { e.preventDefault(); await api('kiosk', Object.fromEntries(new FormData(e.target))); trangKiosk(el); }));
   el.querySelectorAll('[data-g],[data-x]').forEach(b => b.onclick = thu_(async () => { if (b.dataset.x && !confirm('Gỡ thiết bị này? Nó sẽ không gửi được dữ liệu nữa.')) return; if (b.dataset.g && !confirm('Tạo mã ghép mới? Thiết bị đang chạy sẽ bị ngắt cho tới khi ghép lại.')) return; await api('kiosk', b.dataset.x ? { id: +b.dataset.x, xoa: true } : { id: +b.dataset.g }); trangKiosk(el); }));
 }
+// đọc toạ độ từ link Google Maps hoặc chuỗi "vĩ độ, kinh độ"
+function docToaDo(u) {
+  let t = String(u || ''); try { t = decodeURIComponent(t); } catch {}
+  const m = t.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || t.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) || t.match(/(-?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)/);
+  if (!m) return null;
+  const lat = +m[1], lng = +m[2];
+  return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat || lng) ? [+lat.toFixed(7), +lng.toFixed(7)] : null;
+}
 async function trangCauHinh(el) {
   const c = await api('cau-hinh');
   el.innerHTML = `<h1>Cài đặt</h1>
    <div class="the"><h2 style="margin-top:0">Chấm công bằng điện thoại</h2>
     <label class="o">Địa chỉ IP mạng công ty (mỗi dòng một IP) — IP bạn đang dùng: <b>${esc(c.ip_hien_tai)}</b><textarea id="ip" rows="2">${esc((c.ip_cong_ty || []).join('\n'))}</textarea></label>
-    <p class="mo">Địa điểm GPS (tên, vĩ độ, kinh độ, bán kính mét — mỗi dòng một nơi)</p><textarea id="dd" rows="3" style="width:100%">${esc((c.dia_diem || []).map(d => [d.ten, d.lat, d.lng, d.ban_kinh].join(', ')).join('\n'))}</textarea>
-    <div class="hang" style="margin-top:6px"><button class="nut nho" id="lay-gps">+ Thêm vị trí hiện tại</button></div></div>
+    <h3 style="margin:14px 0 4px">Vị trí xưởng</h3><p class="mo" style="margin-top:0">Nhân viên chỉ chấm công bằng điện thoại được khi đứng <b>trong bán kính</b> quanh vị trí này. Sửa xong bấm <b>Lưu cài đặt</b> ở cuối trang.</p>
+    <div id="dd"></div>
+    <div class="hang" style="margin-top:8px"><button class="nut nho" id="lay-gps">+ Thêm vị trí tôi đang đứng</button><button class="nut nho" id="dan-gm">+ Dán link Google Maps</button></div></div>
    <div class="the"><h2 style="margin-top:0">Ca làm việc</h2><div class="cuon"><table><tr><th>Mã</th><th>Tên</th><th>Vào</th><th>Ra</th><th>Nghỉ trưa từ</th><th>đến</th><th>Giờ HC</th><th>Đến sớm ≥ phút thì tính TC (0 = không)</th></tr>
     ${c.ca_lam.map(k => `<tr data-ma="${esc(k.ma)}"><td>${esc(k.ma)}</td><td><input name="ten" value="${esc(k.ten)}"></td>${['gio_vao', 'gio_ra', 'nghi_tu', 'nghi_den'].map(f => `<td><input type="time" name="${f}" value="${esc(k[f])}"></td>`).join('')}<td><input name="gio_hc" type="number" step="0.5" style="width:70px" value="${k.gio_hc}"></td><td><input name="tc_som_phut" type="number" style="width:80px" value="${k.tc_som_phut || 0}"></td></tr>`).join('')}</table></div>
     <label class="o" style="margin-top:10px">Mức thưởng chuyên cần (đồng/tháng)<input id="mcc" type="number" step="1000" min="0" value="${c.muc_chuyen_can ?? 1200000}"></label>
@@ -1640,11 +1649,41 @@ async function trangCauHinh(el) {
     <label class="o" style="margin-top:10px">Ngày ăn chay chung (mùng 1, rằm — mỗi dòng một ngày YYYY-MM-DD)<textarea id="chay" rows="2">${esc((c.ngay_chay || []).join('\n'))}</textarea></label></div>
    <div class="the"><label class="o">Lưu ảnh chấm công (ngày)<input id="la" type="number" value="${esc(c.luu_anh_ngay)}"></label></div>
    <button class="nut chinh" id="luu">Lưu cài đặt</button>`;
-  $('#lay-gps').onclick = () => navigator.geolocation.getCurrentPosition(p => { $('#dd').value += ($('#dd').value ? '\n' : '') + `Xưởng, ${p.coords.latitude.toFixed(6)}, ${p.coords.longitude.toFixed(6)}, 150`; }, () => bao('Không lấy được vị trí', true), { enableHighAccuracy: true });
+  let DD = (c.dia_diem || []).map(d => ({ ...d }));
+  const veDD = () => {
+    $('#dd').innerHTML = DD.map((d, i) => `<div class="dd-the" data-i="${i}"><div class="dd-o">
+        <label class="o">Tên<input data-k="ten" value="${esc(d.ten || '')}"></label>
+        <div class="o"><span>Giới hạn bán kính chấm công</span><div class="hang" style="gap:8px;flex-wrap:nowrap"><input type="number" class="dd-so" data-k="bk_so" min="50" max="1000" step="10" value="${d.ban_kinh}"><b>mét</b><input type="range" data-k="ban_kinh" min="50" max="1000" step="10" value="${d.ban_kinh}" style="flex:1"></div></div>
+        <div class="hang" style="gap:6px">${[150, 200, 250, 300, 500].map(r => `<button class="nut nho${+d.ban_kinh === r ? ' chinh' : ''}" data-r="${r}">${r} m</button>`).join('')}</div>
+        <label class="o">Toạ độ (vĩ độ, kinh độ) — dán link Google Maps vào đây cũng được<input data-k="toa_do" value="${(+d.lat).toFixed(7)}, ${(+d.lng).toFixed(7)}"></label>
+        <div class="hang" style="gap:8px"><button class="nut nho" data-dung>📍 Đổi thành vị trí tôi đang đứng</button><span class="gian"></span><a href="#" data-xoa style="color:#c0392b">Xoá vị trí này</a></div></div>
+      <div>${banDo(d.lat, d.lng, 200)}</div></div>`).join('') || '<p class="mo">Chưa có vị trí xưởng — nhân viên sẽ không chấm được bằng điện thoại.</p>';
+    $('#dd').querySelectorAll('.dd-the').forEach(t => { const d = DD[+t.dataset.i];
+      t.querySelector('[data-k=ten]').oninput = e => d.ten = e.target.value;
+      const so = t.querySelector('[data-k=bk_so]'), keo = t.querySelector('[data-k=ban_kinh]');
+      keo.oninput = () => { d.ban_kinh = +keo.value; so.value = keo.value; };
+      keo.onchange = veDD;
+      so.oninput = () => { const v = +so.value; if (v >= 50 && v <= 1000) { d.ban_kinh = v; keo.value = v; } };
+      so.onchange = () => { d.ban_kinh = Math.min(1000, Math.max(50, Math.round(+so.value || 250))); if (+so.value !== d.ban_kinh) bao('Bán kính từ 50 đến 1000 mét'); veDD(); };
+      t.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { d.ban_kinh = +b.dataset.r; veDD(); });
+      t.querySelector('[data-k=toa_do]').onchange = e => { const m = docToaDo(e.target.value); if (!m) { bao('Không đọc được toạ độ — nhập dạng 11.0486989, 106.7769686 hoặc dán link Google Maps', true); return veDD(); } d.lat = m[0]; d.lng = m[1]; veDD(); bao('Đã đổi toạ độ — nhớ bấm Lưu cài đặt'); };
+      t.querySelector('[data-dung]').onclick = () => navigator.geolocation.getCurrentPosition(p => { if (p.coords.accuracy > 100) return bao(`GPS chưa chính xác (±${Math.round(p.coords.accuracy)} m) — ra chỗ thoáng rồi bấm lại`, true); d.lat = +p.coords.latitude.toFixed(7); d.lng = +p.coords.longitude.toFixed(7); veDD(); bao('Đã đổi toạ độ — nhớ bấm Lưu cài đặt'); }, () => bao('Không lấy được vị trí', true), { enableHighAccuracy: true });
+      t.querySelector('[data-xoa]').onclick = e => { e.preventDefault(); if (confirm('Xoá vị trí ' + (d.ten || '') + '?')) { DD.splice(+t.dataset.i, 1); veDD(); } };
+    });
+  };
+  veDD();
+  const themDD = (lat, lng) => { DD.push({ ten: DD.length ? 'Xưởng ' + (DD.length + 1) : 'Nhà xưởng', lat: +(+lat).toFixed(7), lng: +(+lng).toFixed(7), ban_kinh: 250 }); veDD(); bao('Đã thêm — nhớ bấm Lưu cài đặt'); };
+  $('#lay-gps').onclick = () => navigator.geolocation.getCurrentPosition(p => themDD(p.coords.latitude, p.coords.longitude), () => bao('Không lấy được vị trí', true), { enableHighAccuracy: true });
+  $('#dan-gm').onclick = () => {
+    const u = prompt('Dán link Google Maps (hoặc toạ độ dạng 11.0487, 106.7770):'); if (!u) return;
+    const m = docToaDo(u);
+    if (!m) return bao('Không đọc được toạ độ trong link. Trên Google Maps: bấm giữ vào vị trí xưởng → bấm vào dòng toạ độ để chép → dán vào đây.', true);
+    themDD(m[0], m[1]);
+  };
   $('#luu').onclick = thu_(async () => {
     const bua = c.bua_an.map((b, i) => ({ ...b, chot: el.querySelector(`[data-bua="${i}"]`).value }));
     await api('cau-hinh', {
-      ip_cong_ty: $('#ip').value.split(/\s+/).filter(Boolean), dia_diem: $('#dd').value.split('\n').filter(s => s.trim()).map(s => { const [ten, lat, lng, bk] = s.split(',').map(x => x.trim()); return { ten, lat: +lat, lng: +lng, ban_kinh: +bk || 150 }; }),
+      ip_cong_ty: $('#ip').value.split(/\s+/).filter(Boolean), dia_diem: DD.map(d => ({ ten: (d.ten || '').trim() || 'Xưởng', lat: +d.lat, lng: +d.lng, ban_kinh: Math.min(1000, Math.max(50, +d.ban_kinh || 250)) })),
       bua_an: bua, tien_com: +$('#tc').value, ngay_chay: $('#chay').value.split(/\s+/).filter(Boolean), luu_anh_ngay: +$('#la').value, lam_tron_tc: $('#lt').checked, muc_chuyen_can: +$('#mcc').value,
       ca_lam: [...el.querySelectorAll('tr[data-ma]')].map(r => ({ ma: r.dataset.ma, ...Object.fromEntries([...r.querySelectorAll('input')].map(i => [i.name, i.value])) })),
     });

@@ -210,3 +210,7 @@ a.tb-moi{display:block;text-decoration:none;color:inherit;border-left:4px solid 
 .anh-bd{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:12px;align-items:start}
 .anh-bd img{width:100%;border-radius:10px}
 @media (max-width:640px){.anh-bd{grid-template-columns:1fr}}
+.dd-the{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:14px;border:1px solid var(--vien);border-radius:12px;padding:12px;margin-bottom:10px}
+.dd-o{display:grid;gap:10px;align-content:start}.dd-o input[type=range]{width:100%}
+@media (max-width:640px){.dd-the{grid-template-columns:1fr}}
+.dd-so{width:96px;font-size:18px;font-weight:700;text-align:right}
