@@ -238,3 +238,9 @@ CREATE TABLE IF NOT EXISTS che_do (
   ghi_chu TEXT, nguoi_tao INTEGER, tao_luc TEXT DEFAULT (datetime('now','+7 hours'))
 );
 CREATE INDEX IF NOT EXISTS ix_chedo_nv ON che_do(nv_id);
+
+-- 008: lượt chấm của mã chưa có hồ sơ (chờ thêm nhân viên)
+CREATE TABLE IF NOT EXISTS luot_cho (
+  ma TEXT NOT NULL, luc TEXT NOT NULL, thiet_bi TEXT,
+  PRIMARY KEY (ma, luc)
+);

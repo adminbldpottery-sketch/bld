@@ -97,6 +97,15 @@ async function ghiLuot(nv, nguon, extra) {
   return { luc };
 }
 
+// ---------- lượt chấm của mã chưa có hồ sơ: khi có hồ sơ thì gắn vào bảng công ----------
+const KHOP_MA = `(n.ma = c.ma or (c.ma not glob '*[^0-9]*' and n.ma not glob '*[^0-9]*' and n.ma != '' and c.ma != '' and cast(n.ma as integer) = cast(c.ma as integer)))`;
+async function ganLuotCho() {
+  if (!(await one('select 1 x from luot_cho limit 1'))) return 0;
+  const r = await run(`insert or ignore into luot_cham(nv_id,luc,nguon,thiet_bi,xac_thuc) select n.id, c.luc, 'mita', c.thiet_bi, 'mita' from luot_cho c join nhan_vien n on ${KHOP_MA}`);
+  await run(`delete from luot_cho where exists (select 1 from nhan_vien n where ${KHOP_MA.replaceAll('c.ma', 'luot_cho.ma')})`);
+  return r.meta?.changes || 0;
+}
+
 // ---------- đặt cơm: có còn sửa được không ----------
 async function hetGioChot(ngay, bua) {
   const b = (await cauHinh('bua_an', [])).find(x => x.ma === bua);
@@ -105,10 +114,11 @@ async function hetGioChot(ngay, bua) {
 }
 
 // ---------- danh sách NV theo phạm vi ----------
-async function dsNVPhamVi(toi, ngay = homNay(), boPhan = '') {
+// ngay: còn làm tới ngày này; den: đã vào làm trước/đúng ngày này (bảng tháng: den = cuối tháng để có cả người vào giữa tháng)
+async function dsNVPhamVi(toi, ngay = homNay(), boPhan = '', den = ngay) {
   const l = locBoPhan(toi);
   let sql = `select * from nhan_vien where ${conLam(ngay)} and (ngay_vao is null or ngay_vao='' or ngay_vao <= ?)` + l.sql;
-  const p = [ngay, ...l.p];
+  const p = [den, ...l.p];
   if (boPhan) { sql += ' and bo_phan=?'; p.push(boPhan); }
   return all(sql + ' order by bo_phan, to_nhom, ma', ...p);
 }
@@ -163,8 +173,11 @@ async function xuLy(req, env, url) {
     const stm = [], khongCo = new Set();
     for (const r of ds) {
       const id = tim(r.ma), luc = String(r.luc || '').replace('T', ' ').slice(0, 19);
-      if (!id) { khongCo.add(String(r.ma)); continue; }
       if (!/^\d{4}-\d\d-\d\d \d\d:\d\d(:\d\d)?$/.test(luc)) continue;
+      if (!id) {   // chưa có hồ sơ: giữ lại, thêm nhân viên là tự gắn vào bảng công
+        const ma = String(r.ma ?? '').trim(); if (!ma) continue;
+        khongCo.add(ma); stm.push(prep('insert or ignore into luot_cho(ma,luc,thiet_bi) values(?,?,?)', ma, luc.length === 16 ? luc + ':00' : luc, k.ten)); continue;
+      }
       stm.push(prep("insert or ignore into luot_cham(nv_id,luc,nguon,thiet_bi,xac_thuc) values(?,?,'mita',?,'mita')", id, luc.length === 16 ? luc + ':00' : luc, k.ten));
     }
     let moi = 0;
@@ -527,12 +540,12 @@ async function xuLy(req, env, url) {
       const k = Object.keys(v); if (!k.length) return { ok: true };
       await run(`update nhan_vien set ${k.map(x => x + '=?').join(',')} where id=?`, ...k.map(x => v[x]), body.id);
       await ghiNhatKy(toi.id, 'sua_nv', { id: body.id, ...v });
-      return { ok: true, id: body.id };
+      return { ok: true, id: body.id, gan_luot: 'ma' in v ? await ganLuotCho() : 0 };
     }
     if (!v.ma || !v.ho_ten) throw sai('Cần mã và họ tên');
     const k = Object.keys(v);
     const r = await run(`insert into nhan_vien(${k.join(',')}, ma_kich_hoat) values(${k.map(() => '?').join(',')}, ?)`, ...k.map(x => v[x]), maSo());
-    return { ok: true, id: r.meta.last_row_id };
+    return { ok: true, id: r.meta.last_row_id, gan_luot: await ganLuotCho() };
   }
   if (dd === '/api/nhan-vien/nhap' && m === 'POST') {              // nhập hàng loạt từ Excel (trình duyệt đã đọc file)
     chan(toi, 'ns_sua');
@@ -545,7 +558,11 @@ async function xuLy(req, env, url) {
     });
     for (let i = 0; i < stm.length; i += 50) await batch(stm.slice(i, i + 50));
     await ghiNhatKy(toi.id, 'nhap_nv', { so: ds.length });
-    return { ok: true, so: ds.length };
+    return { ok: true, so: ds.length, gan_luot: await ganLuotCho() };
+  }
+  if (dd === '/api/luot-cho' && m === 'GET') {                      // mã vân tay chưa có hồ sơ
+    chan(toi, 'ns_xem');
+    return all('select ma, count(*) so_luot, min(luc) tu, max(luc) den, count(distinct substr(luc,1,10)) so_ngay from luot_cho group by ma order by max(luc) desc limit 100');
   }
   if (dd === '/api/nhan-vien/tai-khoan' && m === 'POST') {          // vai trò, kích hoạt, điện thoại
     chan(toi, 'tk_sua');
@@ -683,7 +700,7 @@ async function xuLy(req, env, url) {
   if (dd === '/api/cham-cong/bang') {
     chan(toi, 'cong_xem');
     const thang = q.get('thang') || homNay().slice(0, 7);
-    return bangThang(thang, await dsNVPhamVi(toi, thang + '-01', q.get('bo_phan') || ''));
+    return bangThang(thang, await dsNVPhamVi(toi, thang + '-01', q.get('bo_phan') || '', thang + '-31'));
   }
   if (dd === '/api/cham-cong/luot') {
     chan(toi, 'cong_xem');
@@ -821,7 +838,7 @@ async function xuLy(req, env, url) {
   if (dd === '/api/com/thang') {                                    // bảng chấm cơm tháng
     chan(toi, 'com_xem');
     const thang = q.get('thang') || homNay().slice(0, 7);
-    const ds = await dsNVPhamVi(toi, thang + '-01'), dem = new Map(ds.map(x => [x.id, { ma: x.ma, ho_ten: x.ho_ten, bo_phan: x.bo_phan, ngay: {}, tong: 0 }]));
+    const ds = await dsNVPhamVi(toi, thang + '-01', '', thang + '-31'), dem = new Map(ds.map(x => [x.id, { ma: x.ma, ho_ten: x.ho_ten, bo_phan: x.bo_phan, ngay: {}, tong: 0 }]));
     const bua = await cauHinh('bua_an', []);
     for (let n = thang + '-01'; n.startsWith(thang) && n <= homNay(); n = congNgay(n, 1))
       for (const b of bua) for (const s of await suatCom(n, b.ma, ds)) if (s.mon && s.mon !== 'khong') { const r = dem.get(s.id); r.ngay[n.slice(8)] = (r.ngay[n.slice(8)] || 0) + 1; r.tong++; }

@@ -667,8 +667,17 @@ async function trangNhanVien(el) {
   el.innerHTML = `<h1>Hồ sơ nhân viên</h1><div class="hang khong-in" style="margin-bottom:12px"><input id="tim" placeholder="Tìm mã, tên…">${await oBoPhan('bp')}
    <select id="tt"><option value="">Đang làm</option><option value="nghi">Đã nghỉ</option><option value="tat_ca">Tất cả</option></select>
    <select id="loai"><option value="">Mọi loại lao động</option>${Object.entries(LOAI_LD).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select><span class="gian"></span>
-   ${co('ns_sua') ? '<button class="nut chinh" id="them">+ Thêm</button><button class="nut" id="nhap">Nhập Excel</button>' : ''}<button class="nut" id="xuat">Xuất Excel</button><button class="nut" onclick="print()">In danh sách</button>${co('ns_sua') || co('tk_sua') ? '<button class="nut" id="the">In thẻ QR</button>' : ''}</div><div id="kq"></div>`;
+   ${co('ns_sua') ? '<button class="nut chinh" id="them">+ Thêm</button><button class="nut" id="nhap">Nhập Excel</button>' : ''}<button class="nut" id="xuat">Xuất Excel</button><button class="nut" onclick="print()">In danh sách</button>${co('ns_sua') || co('tk_sua') ? '<button class="nut" id="the">In thẻ QR</button>' : ''}</div><div id="ma-cho" class="khong-in"></div><div id="kq"></div>`;
   let ds = [];
+  // mã vân tay đã chấm nhưng chưa có hồ sơ: lượt chấm đang được giữ, thêm hồ sơ là tự vào bảng công
+  const veCho = async () => {
+    const c = await api('luot-cho').catch(() => []);
+    $('#ma-cho').innerHTML = c.length ? `<div class="the" style="border-color:#e0b84c;background:#fffaf0"><b>⚠️ ${c.length} mã vân tay đã chấm công nhưng chưa có hồ sơ</b>
+      <div class="mo" style="margin:2px 0 8px">Lượt chấm của họ đang được giữ lại. Bấm <b>+ Thêm hồ sơ</b> (đúng mã như trên máy vân tay) → công các ngày đã chấm tự vào bảng công.</div>
+      <div class="cuon"><table><tr><th>Mã trên máy vân tay</th><th class="so">Số ngày</th><th class="so">Số lượt</th><th>Từ – đến</th><th></th></tr>
+      ${c.map(x => `<tr><td><b>${esc(x.ma)}</b></td><td class="so">${x.so_ngay}</td><td class="so">${x.so_luot}</td><td>${ngayVN(x.tu.slice(0, 10))} – ${ngayVN(x.den.slice(0, 10))}</td><td>${co('ns_sua') ? `<button class="nut nho chinh" data-ma-cho="${esc(x.ma)}" data-tu="${esc(x.tu.slice(0, 10))}">+ Thêm hồ sơ</button>` : ''}</td></tr>`).join('')}</table></div></div>` : '';
+    $('#ma-cho').querySelectorAll('[data-ma-cho]').forEach(b => b.onclick = () => { const m = b.dataset.maCho; suaNV({ ma: /^\d+$/.test(m) ? m.padStart(5, '0') : m, ngay_vao: b.dataset.tu }, tai); });
+  };
   const ve = () => {
     const t = $('#tim').value.toLowerCase(), lo = $('#loai').value, l = ds.filter(x => (!t || (x.ma + ' ' + x.ho_ten).toLowerCase().includes(t)) && (!lo || (x.loai_ld || 'chinh_thuc') === lo));
     const dem = k => ds.filter(x => (x.loai_ld || 'chinh_thuc') === k).length;
@@ -689,7 +698,7 @@ async function trangNhanVien(el) {
         })));
     });
   };
-  const tai = async () => { ds = await api(`nhan-vien?bo_phan=${encodeURIComponent($('#bp').value)}&trang_thai=${$('#tt').value}`); ve(); };
+  const tai = async () => { ds = await api(`nhan-vien?bo_phan=${encodeURIComponent($('#bp').value)}&trang_thai=${$('#tt').value}`); ve(); veCho(); };
   $('#tim').oninput = $('#loai').onchange = ve; $('#bp').onchange = $('#tt').onchange = thu_(tai);
   $('#them') && ($('#them').onclick = () => suaNV({}, tai));
   $('#nhap') && ($('#nhap').onclick = thu_(() => nhapNV(tai)));
@@ -709,7 +718,7 @@ function suaNV(nv, xong) {
      <span class="mo">${nv.ma_kich_hoat ? 'Mã kích hoạt hiện tại: <b>' + esc(nv.ma_kich_hoat) + '</b>' : nv.da_kich_hoat ? 'Đã kích hoạt' : ''}</span></div>` : ''}
    <div class="hang" style="margin-top:16px">${sua ? '<button class="nut chinh" id="luu">Lưu hồ sơ</button>' : ''}<button class="nut" data-dong>Đóng</button></div>`, d => {
     const q = s => d.querySelector(s);
-    q('#luu') && (q('#luu').onclick = thu_(async () => { const v = Object.fromEntries(new FormData(q('#f'))); if (nv.id) v.id = nv.id; await api('nhan-vien', v); bao('Đã lưu'); d.remove(); xong(); }));
+    q('#luu') && (q('#luu').onclick = thu_(async () => { const v = Object.fromEntries(new FormData(q('#f'))); if (nv.id) v.id = nv.id; const r = await api('nhan-vien', v); bao(r.gan_luot ? `Đã lưu · gắn ${r.gan_luot} lượt chấm vào bảng công` : 'Đã lưu'); d.remove(); xong(); }));
     const guiTK = async them => { const f = new FormData(q('#tk')); const r = await api('nhan-vien/tai-khoan', { id: nv.id, vai_tro: f.get('vai_tro'), pham_vi: String(f.get('pham_vi') || '').split(',').map(s => s.trim()).filter(Boolean), cho_cham_dt: !!f.get('cho_cham_dt'), cham_ngoai: !!f.get('cham_ngoai'), ...them }); if (r.ma_kich_hoat) hop(`<h2>Mã kích hoạt mới</h2><p>Đưa cho <b>${esc(nv.ho_ten)}</b>: <span class="so-lon">${r.ma_kich_hoat}</span></p><button class="nut" data-dong>Đóng</button>`); bao('Đã lưu'); d.remove(); xong(); };
     q('#luu-tk') && (q('#luu-tk').onclick = thu_(() => guiTK({})));
     q('#cap') && (q('#cap').onclick = thu_(() => guiTK({ cap_lai: true })));
