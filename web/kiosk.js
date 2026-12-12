@@ -88,7 +88,8 @@ function hien(html, loi = false) {
 let GIONG = null;
 const chonGiong = () => { try { const ds = speechSynthesis.getVoices(); GIONG = ds.find(v => /^vi/i.test(v.lang) && /google/i.test(v.name)) || ds.find(v => /^vi/i.test(v.lang)) || null; } catch { } return GIONG; };
 try { speechSynthesis.onvoiceschanged = chonGiong; chonGiong(); } catch { }
-const noi = (s, cat = true) => { try { const u = new SpeechSynthesisUtterance(s); u.lang = 'vi-VN'; if (GIONG || chonGiong()) u.voice = GIONG; u.rate = 1; if (cat) speechSynthesis.cancel(); speechSynthesis.speak(u); } catch { } };
+// chỉ đọc khi máy có giọng tiếng Việt — không để giọng tiếng Anh đọc sai tiếng Việt
+const noi = (s, cat = true) => { try { if (!GIONG && !chonGiong()) return; const u = new SpeechSynthesisUtterance(s); u.lang = 'vi-VN'; u.voice = GIONG; u.rate = 0.95; if (cat) speechSynthesis.cancel(); speechSynthesis.speak(u); } catch { } };
 
 // ---- phát hiện khuôn mặt (face-api, chỉ phát hiện CÓ mặt — không so là ai). Tải ngầm; lỗi thì vẫn chụp bình thường ----
 let MAT_SAN = null;
