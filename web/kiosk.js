@@ -86,10 +86,14 @@ function hien(html, loi = false) {
 }
 // ---- giọng nói tiếng Việt: chọn đúng giọng vi-VN (Samsung/Android: Google Chuyển văn bản thành giọng nói) ----
 let GIONG = null;
-const chonGiong = () => { try { const ds = speechSynthesis.getVoices(); GIONG = ds.find(v => /^vi/i.test(v.lang) && /google/i.test(v.name)) || ds.find(v => /^vi/i.test(v.lang)) || null; } catch { } return GIONG; };
+// ưu tiên giọng NỮ tiếng Việt: HoaiMy (Microsoft), giọng Google vi-VN (mặc định là nữ); tránh giọng nam (NamMinh…)
+const chonGiong = () => { try {
+  const vi = speechSynthesis.getVoices().filter(v => /^vi/i.test(v.lang) || /vietnam/i.test(v.name)), nam = v => /NamMinh|male|nam\b/i.test(v.name) && !/female/i.test(v.name);
+  GIONG = vi.find(v => /HoaiMy|female|nữ/i.test(v.name)) || vi.find(v => /google/i.test(v.name) && !nam(v)) || vi.find(v => !nam(v)) || vi[0] || null;
+} catch { } return GIONG; };
 try { speechSynthesis.onvoiceschanged = chonGiong; chonGiong(); } catch { }
 // chỉ đọc khi máy có giọng tiếng Việt — không để giọng tiếng Anh đọc sai tiếng Việt
-const noi = (s, cat = true) => { try { if (!GIONG && !chonGiong()) return; const u = new SpeechSynthesisUtterance(s); u.lang = 'vi-VN'; u.voice = GIONG; u.rate = 0.95; if (cat) speechSynthesis.cancel(); speechSynthesis.speak(u); } catch { } };
+const noi = (s, cat = true) => { try { if (!GIONG && !chonGiong()) return; const u = new SpeechSynthesisUtterance(s); u.lang = 'vi-VN'; u.voice = GIONG; u.rate = 0.95; u.pitch = 1.15; if (cat) speechSynthesis.cancel(); speechSynthesis.speak(u); } catch { } };
 
 // ---- phát hiện khuôn mặt (face-api, chỉ phát hiện CÓ mặt — không so là ai). Tải ngầm; lỗi thì vẫn chụp bình thường ----
 let MAT_SAN = null;
