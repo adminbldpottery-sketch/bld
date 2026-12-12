@@ -7,7 +7,7 @@ import {
 import { bangThang, tinhHomNay, suatCom } from './cong.js';
 
 const COOKIE = 'cc_phien';
-const MA_NGHI = ['PN', 'PN2', 'CP', 'CP2', 'KP', 'KP2', 'BN', 'QBT', 'OM', 'L'];
+const MA_NGHI = ['PN', 'PN2', 'CP', 'CP2', 'KP', 'KP2', 'BN', 'QBT', 'OM', 'L', 'HH'];
 const MON = ['man', 'chay', 'bun', 'khong'];
 let BAO_MAT = '; Secure';
 

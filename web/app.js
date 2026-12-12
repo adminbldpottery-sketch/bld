@@ -11,7 +11,7 @@ const ngayVN = iso => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso
 const THU = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 const thu = iso => THU[new Date(iso + 'T00:00:00Z').getUTCDay()];
 const MON = { man: 'Mặn', chay: 'Chay', bun: 'Bún', khong: 'Không ăn' };
-const MA_NGHI = { PN: 'Phép năm', PN2: 'Phép năm ½', CP: 'Có phép', CP2: 'Có phép ½', KP: 'Không phép', KP2: 'Không phép ½', BN: 'Báo nghỉ', QBT: 'Quên bấm thẻ', OM: 'Ốm', L: 'Lễ' };
+const MA_NGHI = { PN: 'Phép năm', PN2: 'Phép năm ½', CP: 'Có phép', CP2: 'Có phép ½', KP: 'Không phép', KP2: 'Không phép ½', BN: 'Báo nghỉ', QBT: 'Quên bấm thẻ', OM: 'Ốm', L: 'Lễ', HH: 'Tang / cưới (hiếu hỷ)' };
 const VAI = { giam_doc: 'Giám đốc', quan_ly_xuong: 'Quản lý xưởng', nhan_su: 'Nhân sự (HCNS)', ke_toan: 'Kế toán', quan_ly: 'Quản lý bộ phận', nhan_vien: 'Nhân viên' };
 let TOI = null, CTY = '', BUA = [], TB_MOI = 0, VAI_Q = {}, CH_CC = 1200000;
 
@@ -431,7 +431,7 @@ async function trangLuongToi(el) {
 async function trangPhepToi(el) {
   const ds = await api('toi/don-phep');
   el.innerHTML = `<h1>Xin nghỉ phép</h1><div class="the"><form class="form" id="f">
-    <label class="o">Loại<select name="ma">${['PN', 'PN2', 'CP', 'CP2', 'OM'].map(k => `<option value="${k}">${MA_NGHI[k]}</option>`).join('')}</select></label>
+    <label class="o">Loại<select name="ma">${['PN', 'PN2', 'CP', 'CP2', 'OM', 'HH'].map(k => `<option value="${k}">${MA_NGHI[k]}</option>`).join('')}</select></label>
     <label class="o">Từ ngày<input type="date" name="tu_ngay" required value="${homNay()}"></label><label class="o">Đến ngày<input type="date" name="den_ngay"></label>
     <label class="o">Lý do<input name="ly_do"></label><div style="align-self:end"><button class="nut chinh">Gửi đơn</button></div></form></div>
     <div class="cuon"><table><tr><th>Ngày gửi</th><th>Loại</th><th>Từ</th><th>Đến</th><th>Lý do</th><th>Trạng thái</th></tr>
@@ -457,7 +457,7 @@ async function trangDiemDanh(el) {
         if (r.vao) coMat++; if (r.dk_tc) dkTc++;
         const dauTo = r.to_nhom && r.to_nhom !== to ? `<tr class="nhom"><td colspan="9">${esc(r.to_nhom)}</td></tr>` : ''; to = r.to_nhom || to;
         const sang = trang ? '' : r.vao ? `<span class="nhan ${r.tre ? 'vang' : 'xanh'}">${r.tre ? 'T ' : '✓ '}${esc(r.vao)}</span>`
-          : `<select data-t="nghi"><option value="">chưa chấm</option>${['BN', 'CP', 'KP', 'PN', 'OM', 'CP2', 'KP2', 'PN2', 'QBT'].map(k => `<option ${r.nghi === k ? 'selected' : ''} value="${k}">${k}</option>`).join('')}</select>`;
+          : `<select data-t="nghi"><option value="">chưa chấm</option>${['BN', 'CP', 'KP', 'PN', 'OM', 'HH', 'CP2', 'KP2', 'PN2', 'QBT'].map(k => `<option ${r.nghi === k ? 'selected' : ''} value="${k}">${k}</option>`).join('')}</select>`;
         the_ += (dauTo ? `<div class="to-dt">${esc(r.to_nhom)}</div>` : '') + `<div class="the-dt" data-id="${r.id}"><div class="hang"><b>${esc(r.ho_ten)}</b><span class="mo">${esc(r.ma)} · ca ${esc(r.ca)}</span><span class="gian"></span>${sang}</div>
           <div class="hang" style="margin-top:8px"><label class="o">Cơm trưa${chonMon('com_trua', r.com_trua, d.khoa.trua)}</label><label class="o">Tăng ca<span style="padding:8px 0"><input type="checkbox" data-t="tc" ${r.dk_tc ? 'checked' : ''} style="width:22px;height:22px"></span></label><label class="o">Cơm TC${chonMon('com_tc', r.com_tc, d.khoa.chieu)}</label>${r.ra ? `<span class="mo" style="align-self:end">ra ${esc(r.ra)}${r.tc_gio ? ' · TC ' + so(r.tc_gio) + 'h' : ''}</span>` : ''}</div></div>`;
         return dauTo + `<tr data-id="${r.id}"><td>${++stt}</td><td>${esc(r.ma)}</td><td>${esc(r.ho_ten)}</td><td>${esc(r.ca)}</td><td>${sang}</td>
@@ -547,7 +547,7 @@ async function trangTongQuan(el) {
     const TN = [['Dưới 3 tháng', 0, 3], ['3–12 tháng', 3, 12], ['1–3 năm', 12, 36], ['3–5 năm', 36, 60], ['Trên 5 năm', 60, 1e9]];
     const thangLam = n => n.ngay_vao ? (Date.parse(den) - Date.parse(n.ngay_vao)) / (30.44 * 864e5) : null;
     const tn = TN.map(([ten, a, b]) => ({ ten, gt: dangLam.filter(n => { const m = thangLam(n); return m !== null && m >= a && m < b; }).length }));
-    const TEN_NGHI = { CP: 'Có phép', CP2: 'Có phép', KP: 'Không phép', KP2: 'Không phép', PN: 'Phép năm', PN2: 'Phép năm', OM: 'Ốm', BN: 'Báo nghỉ', L: 'Lễ', QBT: 'Quên bấm thẻ' };
+    const TEN_NGHI = { CP: 'Có phép', CP2: 'Có phép', KP: 'Không phép', KP2: 'Không phép', PN: 'Phép năm', PN2: 'Phép năm', OM: 'Ốm', BN: 'Báo nghỉ', L: 'Lễ', QBT: 'Quên bấm thẻ', HH: 'Tang / cưới' };
     const vm = new Map(); for (const x of d.nghi) { const k = TEN_NGHI[x.ma] || x.ma; vm.set(k, (vm.get(k) || 0) + x.n); }
     const vang = gom([...vm].sort((a, b) => b[1] - a[1]));
     const hdMoi = new Map(); for (const h of d.hd) if (h.tu_ngay <= den) hdMoi.set(h.nv_id, h);
@@ -1376,11 +1376,11 @@ async function trangBangCong(el) {
     t = await api(`cham-cong/bang?thang=${$('#th').value}&bo_phan=${encodeURIComponent($('#bp').value)}`);
     const dau = t.ngay.map(n => `<th class="o-ngay" style="${thu(n) === 'CN' ? 'background:#fde8e6' : ''}">${+n.slice(8)}<br><span class="mo">${thu(n)}</span></th>`).join('');
     const cn = n => thu(n) === 'CN' ? 'background:#fdf3f2;' : '';
-    $('#kq').innerHTML = `<div class="ngang">${tieuDeIn('BẢNG CHẤM CÔNG THÁNG ' + $('#th').value.slice(5) + '/' + $('#th').value.slice(0, 4), $('#bp').value)}<div class="cuon" style="max-height:72vh"><table class="gon bang-cong"><tr><th>STT</th><th>Mã</th><th>Họ tên</th><th>Ngày vào</th><th>Giờ làm việc</th><th></th>${dau}<th class="so">Tổng</th><th class="so">Ngày công</th><th class="so">TC thường</th><th class="so">TC CN</th><th class="so">Cơm</th><th class="so">PN</th><th class="so">CP</th><th class="so">KP</th><th class="so">Chuyên cần</th></tr>
+    $('#kq').innerHTML = `<div class="ngang">${tieuDeIn('BẢNG CHẤM CÔNG THÁNG ' + $('#th').value.slice(5) + '/' + $('#th').value.slice(0, 4), $('#bp').value)}<div class="cuon" style="max-height:72vh"><table class="gon bang-cong"><tr><th>STT</th><th>Mã</th><th>Họ tên</th><th>Ngày vào</th><th>Giờ làm việc</th><th></th>${dau}<th class="so">Tổng</th><th class="so">Ngày công</th><th class="so">TC thường</th><th class="so">TC giờ giải lao</th><th class="so">TC CN</th><th class="so">Cơm</th><th class="so">Phép năm</th><th class="so">Có phép</th><th class="so">Phép tang/ cưới</th><th class="so">Phép bệnh</th><th class="so">Không phép</th><th class="so">Chuyên cần</th></tr>
      ${t.dong.map((d, i) => `<tr class="dau-nv"><td rowspan="3" class="so">${i + 1}</td><td rowspan="3">${esc(d.ma)}</td><td rowspan="3" class="ten-nv" data-nv="${i}" title="Xem tổng thể tháng của người này"><a href="javascript:void 0">${esc(d.ho_ten)}</a><div class="mo">${esc(d.bo_phan)}</div></td>
        <td rowspan="3" class="mo" style="white-space:nowrap">${d.ngay_vao ? ngayVN(d.ngay_vao) : ''}</td><td rowspan="3" class="mo" style="white-space:nowrap">${esc(d.gio_lam || '')}</td><td class="mo">HC</td>
        ${d.ngay.map((x, j) => `<td class="o-ngay" data-i="${i}" data-j="${j}" style="${x.l.includes('thieu_ra') ? 'background:#fbe0dd' : x.l.includes('tre') ? 'background:#fff1cf' : cn(t.ngay[j])}">${x.hc || ''}</td>`).join('')}
-       <td class="so"><b>${so(d.gio_hc)}</b></td><td class="so" rowspan="3">${so(d.ngay_cong)}</td><td class="so" rowspan="3">${so(d.gio_tc)}</td><td class="so" rowspan="3">${so(d.gio_tc_cn)}</td><td class="so" rowspan="3">${d.lan_com}</td><td class="so" rowspan="3">${so(d.phep_nam)}</td><td class="so" rowspan="3">${d.co_phep}</td><td class="so" rowspan="3">${d.khong_phep}</td><td class="so" rowspan="3">${tien(d.chuyen_can)}</td></tr>
+       <td class="so"><b>${so(d.gio_hc)}</b></td><td class="so" rowspan="3">${so(d.ngay_cong)}</td><td class="so" rowspan="3">${so(d.gio_tc_thuong)}</td><td class="so" rowspan="3">${so(d.giai_lao)}</td><td class="so" rowspan="3">${so(d.gio_tc_cn)}</td><td class="so" rowspan="3">${d.lan_com}</td><td class="so" rowspan="3">${so(d.phep_nam)}</td><td class="so" rowspan="3">${d.co_phep}</td><td class="so" rowspan="3">${d.phep_tang_cuoi || ''}</td><td class="so" rowspan="3">${d.phep_benh || ''}</td><td class="so" rowspan="3">${d.khong_phep}</td><td class="so" rowspan="3">${tien(d.chuyen_can)}</td></tr>
        <tr><td class="mo">TC</td>${d.ngay.map((x, j) => `<td class="o-ngay mo" data-i="${i}" data-j="${j}" style="${cn(t.ngay[j])}">${x.tc || ''}</td>`).join('')}<td class="so">${so(d.gio_tc + d.gio_tc_cn)}</td></tr>
        <tr class="dong-nghi"><td class="mo">Nghỉ</td>${d.ngay.map((x, j) => `<td class="o-ngay" data-i="${i}" data-j="${j}" style="${cn(t.ngay[j])}">${x.n ? `<b class="ma-nghi">${esc(x.n)}</b>` : ''}</td>`).join('')}<td class="so">${d.ngay.filter(x => x.n).length || ''}</td></tr>`).join('')}</table></div>
      <div class="chi-in ky"><div>Người lập</div><div>Kế toán</div><div>Giám đốc</div></div></div>`;
@@ -1390,9 +1390,9 @@ async function trangBangCong(el) {
   $('#th').onchange = $('#bp').onchange = thu_(ve);
   $('#in').onclick = () => print();
   // Excel: STT · Mã · Họ tên · Bộ phận · Ngày vào · Giờ làm việc · Dòng (HC/TC/Nghỉ) · từng ngày · Tổng dòng · tổng hợp tháng
-  $('#xuat').onclick = () => xuatExcel(`bang-cong-${$('#th').value}.xlsx`, [['STT', 'Mã', 'Họ tên', 'Bộ phận', 'Ngày vào', 'Giờ làm việc', 'Dòng', ...t.ngay.map(n => +n.slice(8)), 'Tổng giờ', 'Ngày công', 'Tổng giờ HC', 'TC thường', 'TC CN', 'Tổng giờ công (HC + TC)', 'Lần cơm', 'Phép năm', 'Có phép', 'Không phép', 'Chuyên cần'],
+  $('#xuat').onclick = () => xuatExcel(`bang-cong-${$('#th').value}.xlsx`, [['STT', 'Mã', 'Họ tên', 'Bộ phận', 'Ngày vào', 'Giờ làm việc', 'Dòng', ...t.ngay.map(n => +n.slice(8)), 'Tổng giờ', 'Ngày công', 'Tổng giờ HC', 'TC thường', 'TC giờ giải lao', 'TC CN', 'Tổng giờ công (HC + TC)', 'Lần cơm', 'Phép năm', 'Có phép', 'Phép tang/cưới', 'Phép bệnh', 'Không phép', 'Chuyên cần'],
     ...t.dong.flatMap((d, i) => [
-      [i + 1, d.ma, d.ho_ten, d.bo_phan, d.ngay_vao ? ngayVN(d.ngay_vao) : '', d.gio_lam || '', 'HC', ...d.ngay.map(x => x.hc || ''), d.gio_hc, d.ngay_cong, d.gio_hc, d.gio_tc, d.gio_tc_cn, Math.round((d.gio_hc + d.gio_tc + d.gio_tc_cn) * 100) / 100, d.lan_com, d.phep_nam, d.co_phep, d.khong_phep, d.chuyen_can],
+      [i + 1, d.ma, d.ho_ten, d.bo_phan, d.ngay_vao ? ngayVN(d.ngay_vao) : '', d.gio_lam || '', 'HC', ...d.ngay.map(x => x.hc || ''), d.gio_hc, d.ngay_cong, d.gio_hc, d.gio_tc_thuong, d.giai_lao, d.gio_tc_cn, Math.round((d.gio_hc + d.gio_tc + d.gio_tc_cn) * 100) / 100, d.lan_com, d.phep_nam, d.co_phep, d.phep_tang_cuoi, d.phep_benh, d.khong_phep, d.chuyen_can],
       ['', '', '', '', '', '', 'TC', ...d.ngay.map(x => x.tc || ''), Math.round((d.gio_tc + d.gio_tc_cn) * 100) / 100],
       ['', '', '', '', '', '', 'Nghỉ', ...d.ngay.map(x => x.n || ''), d.ngay.filter(x => x.n).length || '']])]);
   $('#nhap') && ($('#nhap').onclick = thu_(() => nhapMITA(ve)));
@@ -1408,8 +1408,8 @@ function xemMotNguoi(t, i, taiLai) {
      <button class="nut nho" id="truoc" ${i ? '' : 'disabled'}>‹ Người trước</button><button class="nut nho" id="sau" ${i < t.dong.length - 1 ? '' : 'disabled'}>Người sau ›</button></div>
    <div class="mo" style="margin-bottom:12px">${esc(d.bo_phan || '')}${d.to_nhom ? ' · Tổ ' + esc(d.to_nhom) : ''} · Ca ${esc((d.ca || '').replace(/^C(\d\d)(\d\d)$/, '$1:$2'))} · Tháng ${th.slice(5)}/${th.slice(0, 4)}</div>
    <div class="luoi" style="grid-template-columns:repeat(auto-fill,minmax(120px,1fr));margin-bottom:12px">
-     ${o('Ngày công', so(d.ngay_cong))}${o('Giờ HC', so(d.gio_hc))}${o('TC thường', so(d.gio_tc))}${o('TC Chủ nhật', so(d.gio_tc_cn))}
-     ${o('Suất cơm', d.lan_com)}${o('Phép năm', so(d.phep_nam))}${o('Có phép / Không phép', d.co_phep + ' / ' + d.khong_phep, d.khong_phep ? '#e6b8b3' : '')}
+     ${o('Ngày công', so(d.ngay_cong))}${o('Giờ HC', so(d.gio_hc))}${o('TC thường', so(d.gio_tc_thuong))}${o('TC giờ giải lao', so(d.giai_lao))}${o('TC Chủ nhật', so(d.gio_tc_cn))}
+     ${o('Suất cơm', d.lan_com)}${o('Phép năm', so(d.phep_nam))}${o('Có phép / Không phép', d.co_phep + ' / ' + d.khong_phep, d.khong_phep ? '#e6b8b3' : '')}${o('Phép tang/cưới · Phép bệnh', d.phep_tang_cuoi + ' · ' + d.phep_benh)}
      ${o('Đi trễ', d.lan_tre + ' lần', d.lan_tre ? '#f0d48a' : '')}${o('Thiếu giờ ra', d.thieu_cham + ' ngày', d.thieu_cham ? '#e6b8b3' : '')}${o('Chuyên cần', tien(d.chuyen_can) + (d.vang_chua_ro ? '<div class="mo" style="font-size:12px;font-weight:400">tạm tính</div>' : ''), d.vang_chua_ro ? '#f0d48a' : '')}${d.vang_chua_ro ? o('Vắng chưa ghi lý do', d.vang_chua_ro + ' ngày', '#e6b8b3') : ''}</div>
    ${d.vang_chua_ro ? `<p class="nhan vang" style="display:block;border-radius:8px;padding:8px 10px;font-weight:400">⚠️ Có <b>${d.vang_chua_ro} ngày</b> không có lượt chấm mà chưa ghi lý do. Ghi <b>CP</b> (có phép) / <b>KP</b> (không phép) / <b>PN</b>… cho các ngày đó thì tiền chuyên cần mới đúng.</p>` : ''}
    <details class="khong-in" style="margin:-4px 0 10px"><summary class="mo" style="cursor:pointer">Quy định thưởng chuyên cần</summary><div class="mo" style="line-height:1.7;margin-top:4px">Mức thưởng ${tien(CH_CC)} đ/tháng · Đủ công: 100% · Nghỉ 1 ngày có phép: 100% · Nghỉ 2 ngày có phép: 50% · Nghỉ 1 ngày không phép: 50% · Nghỉ từ 2 ngày không phép: 0 · Tổng nghỉ từ 3 ngày: 0 · Nửa ngày tính 1 lần.</div></details>
@@ -1423,11 +1423,11 @@ function xemMotNguoi(t, i, taiLai) {
     if (co('cong_sua')) h.querySelectorAll('tr[data-j]').forEach(r => { r.style.cursor = 'pointer'; r.onclick = () => suaCong(d, t.ngay[r.dataset.j], d.ngay[r.dataset.j], async () => { h.remove(); await taiLai(); }); });
     h.querySelector('#xuat1').onclick = () => xuatExcel(`cong-${d.ma}-${th}.xlsx`, [['Ngày', 'Thứ', 'Vào', 'Ra', 'Giờ HC', 'Giờ TC', 'Nghỉ', 'Ghi chú'],
       ...t.ngay.map((n, j) => { const x = d.ngay[j]; return [ngayVN(n), thu(n), x.v || '', x.r || '', x.hc || '', x.tc || '', x.n || '', [x.l.includes('tre') && 'Trễ', x.l.includes('thieu_ra') && 'Thiếu giờ ra'].filter(Boolean).join(', ')]; }),
-      [], ['Ngày công', d.ngay_cong], ['Giờ HC', d.gio_hc], ['TC thường', d.gio_tc], ['TC CN', d.gio_tc_cn], ['Suất cơm', d.lan_com], ['Phép năm', d.phep_nam], ['Có phép', d.co_phep], ['Không phép', d.khong_phep], ['Chuyên cần', d.chuyen_can]]);
+      [], ['Ngày công', d.ngay_cong], ['Giờ HC', d.gio_hc], ['TC thường', d.gio_tc_thuong], ['TC giờ giải lao', d.giai_lao], ['TC CN', d.gio_tc_cn], ['Suất cơm', d.lan_com], ['Phép năm', d.phep_nam], ['Có phép', d.co_phep], ['Phép tang/cưới', d.phep_tang_cuoi], ['Phép bệnh', d.phep_benh], ['Không phép', d.khong_phep], ['Chuyên cần', d.chuyen_can]]);
     h.querySelector('#in1').onclick = () => {
       const v = document.createElement('div'); v.className = 'chi-in';
       v.innerHTML = tieuDeIn('BẢNG CÔNG CÁ NHÂN THÁNG ' + th.slice(5) + '/' + th.slice(0, 4), `${d.ma} – ${d.ho_ten} · ${d.bo_phan || ''}`).replace('chi-in ', '')
-        + `<p>Ngày công: <b>${so(d.ngay_cong)}</b> · Giờ HC: <b>${so(d.gio_hc)}</b> · TC thường: <b>${so(d.gio_tc)}</b> · TC CN: <b>${so(d.gio_tc_cn)}</b> · Cơm: <b>${d.lan_com}</b> · PN: ${so(d.phep_nam)} · CP: ${d.co_phep} · KP: ${d.khong_phep} · Chuyên cần: ${tien(d.chuyen_can)}</p>`
+        + `<p>Ngày công: <b>${so(d.ngay_cong)}</b> · Giờ HC: <b>${so(d.gio_hc)}</b> · TC thường: <b>${so(d.gio_tc_thuong)}</b> · TC giải lao: <b>${so(d.giai_lao)}</b> · TC CN: <b>${so(d.gio_tc_cn)}</b> · Cơm: <b>${d.lan_com}</b> · Phép năm: ${so(d.phep_nam)} · Có phép: ${d.co_phep} · Tang/cưới: ${d.phep_tang_cuoi} · Phép bệnh: ${d.phep_benh} · Không phép: ${d.khong_phep} · Chuyên cần: ${tien(d.chuyen_can)}</p>`
         + bangNgayCong(d, t.ngay) + '<div class="ky"><div>Người lao động</div><div>Tổ trưởng</div><div>Nhân sự</div></div>';
       const an = [$('#kq'), $('#noi h1')]; an.forEach(e => e.classList.add('khong-in')); $('#noi').appendChild(v);
       addEventListener('afterprint', () => { an.forEach(e => e.classList.remove('khong-in')); v.remove(); }, { once: true });
@@ -1437,7 +1437,7 @@ function xemMotNguoi(t, i, taiLai) {
 }
 // nhập phép: 1 người nhiều ngày, hoặc nhiều người từ file Excel (Mã NV · Ngày · Loại)
 function nhapPhep(t, xong) {
-  const LOAI = ['PN', 'PN2', 'CP', 'CP2', 'KP', 'KP2', 'OM', 'BN', 'QBT', 'L'];
+  const LOAI = ['PN', 'PN2', 'CP', 'CP2', 'KP', 'KP2', 'OM', 'HH', 'BN', 'QBT', 'L'];
   const dau = t.ngay[0], cuoi = t.ngay.at(-1);
   hop(`<h2 style="margin-top:0">Nhập phép</h2>
    <div class="the" style="margin:0 0 12px"><b>Cách 1 — Một người, một hoặc nhiều ngày</b>

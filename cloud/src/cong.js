@@ -6,7 +6,7 @@ export const lamTron = x => { if (!(x > 0)) return 0; const n = Math.floor(x), d
 const chongLan = (a, b, c, d) => Math.max(0, Math.min(b, d) - Math.max(a, c));   // phút trùng giữa [a,b] và [c,d]
 
 // Mã nghỉ tính như làm đủ giờ HC (phép năm)
-const GIO_PHEP = { PN: 8, PN2: 4, L: 8 };
+const GIO_PHEP = { PN: 8, PN2: 4, L: 8, HH: 8 };   // HH = hiếu hỷ (tang, cưới) — nghỉ việc riêng có lương
 
 // Một ngày công của một người
 export function tinhNgay(ngay, cacLuot, sua, ca, maNghi, lamTronTC = false) {
@@ -79,11 +79,12 @@ export async function bangThang(thang, dsNV) {
       gio_hc, ngay_cong: Math.round(gio_hc / 8 * 100) / 100,
       gio_tc: Math.round((ngayCong.reduce((s, x) => s + x.tc, 0) + giaiLao) * 100) / 100,
       gio_tc_cn: ngayCong.reduce((s, x) => s + x.tc_cn, 0),
+      gio_tc_thuong: Math.round(ngayCong.reduce((s, x) => s + x.tc, 0) * 100) / 100,   // TC thường KHÔNG gồm giải lao (gio_tc = thường + giải lao)
       giai_lao: giaiLao,
       lan_com: ngayCong.filter(x => x.hc > 4.5).length,
       tc_tren_2h: ngayCong.filter(x => x.tc >= 2).length,
       lan_tre: ngayCong.filter(x => x.tre > 0).length,
-      phep_nam: dem('PN') + dem('PN2') / 2, co_phep: coPhep, khong_phep: khongPhep,
+      phep_nam: dem('PN') + dem('PN2') / 2, co_phep: coPhep, khong_phep: khongPhep, phep_tang_cuoi: dem('HH'), phep_benh: dem('OM'),
       chuyen_can: chuyenCan(mucCC, coPhep, khongPhep), vang_chua_ro: vangChuaRo,
       thieu_cham: ngayCong.filter(x => x.loi.includes('thieu_ra')).length,
     };
