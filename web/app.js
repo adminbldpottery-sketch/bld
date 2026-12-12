@@ -165,6 +165,7 @@ const TRANG = [
   { id: 'dao-tao', ten: 'Đào tạo người mới', phan: 'hcns', nhom: 'Nhân sự & chấm công', hien: () => co('ns_xem'), ve: trangDaoTao },
   { id: 'bang-cong', ten: 'Bảng chấm công', phan: 'hcns', nhom: 'Nhân sự & chấm công', hien: () => co('cong_xem'), ve: trangBangCong },
   { id: 'kiosk', ten: 'Kết nối máy chấm công', phan: 'hcns', nhom: 'Nhân sự & chấm công', hien: () => co('kiosk'), ve: trangKiosk },
+  { id: 'may-cong', ten: 'Máy chấm công cổng (tablet)', phan: 'hcns', nhom: 'Nhân sự & chấm công', hien: () => co('kiosk'), ve: trangMayCong },
   { id: 'luot', ten: 'Lượt quẹt & ảnh', phan: 'hcns', nhom: 'Nhân sự & chấm công', hien: () => co('cong_xem'), ve: trangLuot },
   { id: 'com-tong', ten: 'Cơm — tổng cho bếp', phan: 'hcns', nhom: 'Cơm', hien: () => co('com_xem'), ve: trangComTong },
   { id: 'com-thang', ten: 'Bảng chấm cơm tháng', phan: 'hcns', nhom: 'Cơm', hien: () => co('com_xem'), ve: trangComThang },
@@ -1633,6 +1634,17 @@ async function trangKiosk(el) {
   el.querySelector('#nhap-mita')?.addEventListener('click', thu_(() => nhapMITA(() => bao('Đã nhập — xem ở Bảng chấm công / Lượt quẹt'))));
   el.querySelectorAll('#f,#f-mita').forEach(f => f.onsubmit = thu_(async e => { e.preventDefault(); await api('kiosk', Object.fromEntries(new FormData(e.target))); trangKiosk(el); }));
   el.querySelectorAll('[data-g],[data-x]').forEach(b => b.onclick = thu_(async () => { if (b.dataset.x && !confirm('Gỡ thiết bị này? Nó sẽ không gửi được dữ liệu nữa.')) return; if (b.dataset.g && !confirm('Tạo mã ghép mới? Thiết bị đang chạy sẽ bị ngắt cho tới khi ghép lại.')) return; await api('kiosk', b.dataset.x ? { id: +b.dataset.x, xoa: true } : { id: +b.dataset.g }); trangKiosk(el); }));
+}
+// trang mở giao diện máy tính bảng ở cổng
+function trangMayCong(el) {
+  const url = location.origin + '/kiosk.html';
+  el.innerHTML = `<h1>Máy chấm công cổng (tablet)</h1>
+   <div class="the kb-cai"><div>
+    <p style="margin-top:0">Giao diện chạy trên <b>máy tính bảng Android (Samsung…)</b> đặt ở cổng: nhân viên <b>gõ mã → thấy tên, bộ phận → bấm Chụp selfie</b> (đếm 3‑2‑1, máy kiểm tra có khuôn mặt) — có giọng nói tiếng Việt.</p>
+    <div class="hang"><a class="nut chinh to" href="/kiosk.html" target="_blank" style="text-decoration:none">Mở giao diện máy chấm công ↗</a><a class="nut" href="#kiosk">Lấy mã ghép / hướng dẫn cài Samsung</a></div>
+    <p class="mo">Lần đầu mở trên máy nào sẽ hỏi <b>mã ghép</b> (lấy ở trang Kết nối máy chấm công → mục ③). Đã ghép thì mở lại là vào thẳng màn hình chấm công.</p></div>
+    <div style="text-align:center"><div id="qr-mc"></div><div class="mo" style="font-size:12px">Quét bằng máy tính bảng để mở<br>${esc(url)}</div></div></div>`;
+  try { const q = qrcode(0, 'M'); q.addData(url); q.make(); el.querySelector('#qr-mc').innerHTML = q.createImgTag(5, 8); } catch { }
 }
 // đọc toạ độ từ link Google Maps hoặc chuỗi "vĩ độ, kinh độ"
 function docToaDo(u) {
