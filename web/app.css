@@ -217,3 +217,14 @@ a.tb-moi{display:block;text-decoration:none;color:inherit;border-left:4px solid 
 .kb-cai{display:grid;grid-template-columns:minmax(0,1fr) 190px;gap:16px;margin-bottom:12px}.kb-cai img{width:170px;image-rendering:pixelated}
 @media (max-width:640px){.kb-cai{grid-template-columns:1fr}}
 .bang-cong tr.dau-nv td{border-top:2px solid #b9cbbf}.bang-cong .ma-nghi{color:#8a3a10}.bang-cong tr.dong-nghi td{background-clip:padding-box}
+/* sức khoẻ dữ liệu */
+.bang-cb{background:var(--do-nhat);border:1px solid #f0b8b2;color:#5c1712;border-radius:var(--bo);padding:10px 14px;margin:0 0 14px;font-size:14px;display:flex;flex-direction:column;gap:4px}
+.bang-cb a{font-weight:600;color:var(--do);align-self:flex-start}
+.sk-tong{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin:0 0 14px}
+.sk-o{display:flex;flex-direction:column;padding:10px 12px;border-radius:var(--bo);text-decoration:none;border:1px solid var(--vien);background:var(--the);color:var(--chu)}
+.sk-o b{font-size:22px}.sk-o span{font-size:12px;color:var(--mo)}
+.sk-o.do{border-color:#f0b8b2;background:var(--do-nhat)}.sk-o.do b{color:var(--do)}
+.sk-o.vang{border-color:#efd59a;background:var(--vang-nhat)}.sk-o.vang b{color:var(--vang)}
+.sk-o.xanh b{color:var(--chinh)}
+.sk-cuon{max-height:420px;overflow:auto}
+.sk-the h2{font-size:16px}

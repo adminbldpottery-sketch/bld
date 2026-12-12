@@ -155,6 +155,7 @@ const TRANG = [
   { id: 'phep-toi', ten: 'Xin nghỉ phép', phan: 'ca-nhan', nhom: '', hien: () => true, ve: trangPhepToi },
   { id: 'cai-app', ten: 'Cài app lên điện thoại', phan: 'ca-nhan', nhom: '', hien: () => !daCaiApp(), ve: el => { el.innerHTML = '<h1>Cài app lên điện thoại</h1>' + theCaiApp(); hopCaiApp(); } },
   { id: 'tong-quan', ten: 'Tổng quan điều hành', phan: 'hcns', nhom: 'Điều hành hằng ngày', hien: () => co('ns_xem') && co('cong_xem'), ve: trangTongQuan },
+  { id: 'suc-khoe', ten: 'Sức khoẻ dữ liệu', phan: 'hcns', nhom: 'Điều hành hằng ngày', hien: () => co('cong_xem') || co('ns_xem'), ve: trangSucKhoe },
   { id: 'diem-danh', ten: 'Điểm danh · Báo cơm · Tăng ca', phan: 'hcns', nhom: 'Điều hành hằng ngày', hien: () => co('cong_xem'), ve: trangDiemDanh },
   { id: 'quan-so', ten: 'Quân số hôm nay', phan: 'hcns', nhom: 'Điều hành hằng ngày', hien: () => co('cong_xem'), ve: trangQuanSo },
   { id: 'duyet-phep', ten: 'Duyệt nghỉ phép', phan: 'hcns', nhom: 'Điều hành hằng ngày', hien: () => co('phep_duyet'), ve: trangDuyetPhep },
@@ -208,7 +209,7 @@ function diToi() {
   document.querySelector(`#menu [data-ph="${t.phan}"]`)?.classList.add('mo');
   $('#menu').classList.remove('mo-ra'); $('#tieu-de-dt').textContent = t.ten;
   $('#noi').innerHTML = '<p class="mo">Đang tải…</p>';
-  thu_(t.ve)($('#noi'));
+  thu_(t.ve)($('#noi')).then(banCanhBao);
 }
 window.addEventListener('hashchange', () => TOI && diToi());
 function doiMK() {
@@ -1698,6 +1699,95 @@ async function trangKiosk(el) {
   el.querySelector('#nhap-mita')?.addEventListener('click', thu_(() => nhapMITA(() => bao('Đã nhập — xem ở Bảng chấm công / Lượt quẹt'))));
   el.querySelectorAll('#f,#f-mita').forEach(f => f.onsubmit = thu_(async e => { e.preventDefault(); await api('kiosk', Object.fromEntries(new FormData(e.target))); trangKiosk(el); }));
   el.querySelectorAll('[data-g],[data-x]').forEach(b => b.onclick = thu_(async () => { if (b.dataset.x && !confirm('Gỡ thiết bị này? Nó sẽ không gửi được dữ liệu nữa.')) return; if (b.dataset.g && !confirm('Tạo mã ghép mới? Thiết bị đang chạy sẽ bị ngắt cho tới khi ghép lại.')) return; await api('kiosk', b.dataset.x ? { id: +b.dataset.x, xoa: true } : { id: +b.dataset.g }); trangKiosk(el); }));
+}
+// ===== Sức khoẻ dữ liệu: chỗ dữ liệu thiếu / mâu thuẫn =====
+const khoangPhut = p => p < 60 ? p + ' phút' : p < 1440 ? Math.floor(p / 60) + ' giờ' + (p % 60 ? ' ' + p % 60 + ' phút' : '') : Math.round(p / 1440) + ' ngày';
+function dongCanhBao(c) {
+  if (c.loai === 'dong_bo') return `🔴 <b>Máy chấm công vân tay chưa gửi dữ liệu lên app ${khoangPhut(c.phut)}</b> (lần cuối ${ngayGio(c.lan_cuoi)}). Kiểm tra máy tính phòng nhân sự: còn bật, có mạng, chương trình đồng bộ còn chạy.`;
+  if (c.loai === 'loi') return `🔴 <b>Chương trình đồng bộ máy vân tay báo lỗi</b> (${ngayGio(c.lan_cuoi)}): ${esc(String(c.tinh_trang).replace(/^Lỗi:\s*/, '').slice(0, 160))}`;
+  if (c.loai === 'ngay_it') return `🟠 <b>Hôm nay đến giờ máy vân tay mới có ${c.mita} người chấm</b> (thường ngày khoảng ${c.trung_vi}). Có thể máy vân tay hoặc MitaPro đang không nhận dữ liệu.`;
+  return '';
+}
+let CB = null, CB_LUC = 0;
+async function banCanhBao() {
+  if (!co('cong_xem') && !co('ns_xem')) return;
+  if (!CB || Date.now() - CB_LUC > 120e3) { try { CB = (await api('suc-khoe/nhanh')).canh_bao; CB_LUC = Date.now(); } catch { return; } }
+  $('#bang-cb')?.remove();
+  if (!CB.length) return;
+  const b = document.createElement('div'); b.id = 'bang-cb'; b.className = 'bang-cb khong-in';
+  b.innerHTML = CB.map(c => `<div>${dongCanhBao(c)}</div>`).join('') + (location.hash !== '#suc-khoe' ? '<a href="#suc-khoe">Xem chi tiết →</a>' : '');
+  $('#noi').prepend(b);
+}
+async function trangSucKhoe(el) {
+  el.innerHTML = '<h1>Sức khoẻ dữ liệu</h1><p class="mo">Đang kiểm tra…</p>';
+  const d = await api('suc-khoe'); CB = null;
+  const suaC = co('cong_sua'), suaNS = co('ns_sua'), ve = () => trangSucKhoe(el).then(banCanhBao);
+  const nv = x => `<td>${esc(x.ma)}</td><td>${esc(x.ho_ten)}</td><td>${esc(x.bo_phan || '')}</td>`;
+  const ngayT = g => `${thu(g)} ${ngayVN(g)}`;
+  const the = (id, tieuDe, so, mucDo, giaiThich, noiDung) => `<div class="the sk-the" id="${id}"><div class="hang"><h2 style="margin:0">${tieuDe}</h2><span class="nhan ${so ? mucDo : 'xanh'}">${so ? so : '✓ Ổn'}</span></div>
+    <p class="mo" style="margin:6px 0 10px">${giaiThich}</p>${so ? noiDung : ''}</div>`;
+  const bang = (dau, dong) => `<div class="cuon sk-cuon"><table><tr>${dau.map(t => `<th>${t}</th>`).join('')}</tr>${dong}</table></div>`;
+  // ① đồng bộ
+  const mita = d.thiet_bi.filter(k => k.loai === 'mita'), kiosk = d.thiet_bi.filter(k => k.loai !== 'mita');
+  const bayMs = Date.parse(d.bay_gio.replace(' ', 'T') + 'Z'), phutTu = s => s ? Math.round((bayMs - Date.parse(s.replace(' ', 'T') + 'Z')) / 60000) : null;
+  const ttTB = k => { const p = phutTu(k.lan_cuoi); if (!k.da_ghep) return '<span class="nhan vang">Chưa ghép</span>'; if (p === null) return `<span class="nhan vang">${k.loai === 'mita' ? 'Chưa từng kết nối' : 'Chưa có lượt chấm nào'}</span>`;
+    return (k.loai === 'mita' ? (p > 30 || /^Lỗi/.test(k.tinh_trang || '')) : p > 1440) ? `<span class="nhan do">Im ${khoangPhut(p)}</span>` : `<span class="nhan xanh">Đang chạy</span>`; };
+  const loiDB = d.dong_bo.length + mita.filter(k => k.da_ghep && !k.lan_cuoi).length;
+  const s1 = the('sk-db', '① Đồng bộ máy chấm công', loiDB, 'do', 'Chương trình đồng bộ trên máy tính phòng nhân sự gửi lượt chấm từ MitaPro lên app <b>5 phút một lần</b>. Im quá 30 phút là máy tính đã tắt/ngủ, mất mạng hoặc chương trình bị tắt — lúc đó app không nhận được lượt chấm nào.',
+    bang(['Thiết bị', 'Loại', 'Tình trạng', 'Lần cuối gửi / chấm', 'Thông báo gần nhất'], d.thiet_bi.map(k => `<tr><td>${esc(k.ten)}</td><td>${k.loai === 'mita' ? 'Đồng bộ máy vân tay' : 'Máy tính bảng'}</td><td>${ttTB(k)}</td><td>${esc(k.lan_cuoi || '—')}</td><td class="mo">${esc(k.tinh_trang || '')}</td></tr>`).join(''))
+    + (d.thiet_bi.some(k => k.loai === 'mita' && !k.lan_cuoi) ? '<p class="mo">Thiết bị loại <b>đồng bộ máy vân tay</b> mà chưa từng kết nối: nếu đây là máy tính bảng ở cổng thì đã chọn nhầm loại — gỡ đi và tạo lại đúng loại <b>Máy tính bảng</b>.</p>' : '')
+    + `<p class="mo">Cách xử lý: bật máy tính phòng nhân sự → mở chương trình đồng bộ (<b>Chạy ngầm</b>) → vào <a href="#bang-cong">Bảng chấm công</a> bấm <b>⟳ Cập nhật từ máy chấm công</b>. Nên đặt máy đó <b>không bao giờ ngủ</b> và cho chương trình <b>tự chạy khi bật máy</b>. Quản lý thiết bị ở <a href="#kiosk">Kết nối máy chấm công</a>.</p>`);
+  // ② ngày ít người chấm
+  const ngIt = d.ngay_it.filter(x => !x.hom_nay).sort((a, b) => b.ngay.localeCompare(a.ngay));
+  const s2 = the('sk-ngay', '② Ngày thiếu dữ liệu máy vân tay', ngIt.length, 'do', `Ngày làm việc (T2–T7, 45 ngày gần nhất) mà số người chấm trên máy vân tay <b>thấp hơn 60% ngày thường</b> (thường ngày ~${ngIt[0]?.trung_vi ?? '…'} người). Thường do MitaPro không tải được dữ liệu từ máy ngày đó. Nếu là ngày nghỉ lễ / công ty nghỉ thì bỏ qua.`,
+    bang(['Ngày', 'Người chấm máy vân tay', 'Có dữ liệu (cả nguồn khác)', 'Ghi chú'], ngIt.map(x => `<tr><td>${ngayT(x.ngay)}</td><td><b>${x.mita}</b></td><td>${x.tong}</td><td class="mo">${!x.tong ? 'Mất trắng — không có lượt chấm nào' : !x.mita ? 'Chỉ có dữ liệu nhập tay / Excel' : 'Thiếu một phần'}</td></tr>`).join(''))
+    + '<p class="mo">Cách lấy lại: trong MitaPro tải lại dữ liệu từ máy vân tay cho ngày đó rồi bấm Cập nhật; hoặc xuất Excel từ MitaPro và nạp ở <a href="#kiosk">Kết nối máy chấm công → Nhập file máy MITA</a>.</p>');
+  // ③ nghỉ mâu thuẫn
+  const s3 = the('sk-nghi', '③ Ghi nghỉ cả ngày nhưng vẫn có chấm công', d.nghi_mau_thuan.length, 'do', 'Người được ghi <b>nghỉ cả ngày</b> (KP, CP, PN, OM, BN) nhưng máy vẫn ghi lượt chấm hôm đó → có thể đang <b>trừ công oan</b>, hoặc thực tế là nghỉ nửa ngày (nên đổi sang KP2/CP2…).',
+    (suaC ? `<div class="hang" style="margin-bottom:8px"><button class="nut nho do" id="bo-nghi-het">Bỏ ghi nghỉ tất cả ${d.nghi_mau_thuan.length} ngày</button><span class="mo">hoặc sửa từng dòng</span></div>` : '')
+    + bang(['Ngày', 'Mã', 'Họ tên', 'Bộ phận', 'Ghi nghỉ', 'Máy ghi', ''], d.nghi_mau_thuan.map((x, i) => `<tr><td>${ngayT(x.ngay)}</td>${nv(x)}<td><span class="nhan do">${esc(x.loai)}</span> ${esc(MA_NGHI[x.loai] || '')}</td><td>${esc(x.vao)}${x.ra !== x.vao ? ' – ' + esc(x.ra) : ''} <span class="mo">(${x.so_luot} lượt)</span></td>
+      <td>${suaC ? `<button class="nut nho" data-nghi="${i}">Sửa</button> <button class="nut nho" data-bo="${i}">Bỏ nghỉ</button>` : ''}</td></tr>`).join('')));
+  // ④ thiếu vào/ra
+  const s4 = the('sk-vr', '④ Ngày thiếu giờ vào hoặc giờ ra', d.thieu_vao_ra.length, 'vang', 'Cả ngày chỉ có một lần chấm (các lượt cách nhau dưới 1 giờ), chưa ai sửa tay và không ghi nghỉ → bảng công không tính đủ giờ. Hỏi tổ trưởng giờ thực tế rồi bấm <b>Sửa giờ</b>.',
+    bang(['Ngày', 'Mã', 'Họ tên', 'Bộ phận', 'Máy ghi', ''], d.thieu_vao_ra.map((x, i) => `<tr><td>${ngayT(x.ngay)}</td>${nv(x)}<td>${esc(x.vao)}${x.ra !== x.vao ? ' – ' + esc(x.ra) : ''} <span class="mo">${x.vao < '12:00' ? '(thiếu giờ ra)' : '(thiếu giờ vào)'}</span></td><td>${suaC ? `<button class="nut nho" data-vr="${i}">Sửa giờ</button>` : ''}</td></tr>`).join('')));
+  // ⑤ vắng lâu
+  const s5 = the('sk-vang', '⑤ Đang làm nhưng 10 ngày không chấm công', d.vang_lau.length, 'vang', 'Hồ sơ vẫn là <b>đang làm</b> nhưng 10 ngày qua không có lượt chấm nào → nếu đã nghỉ việc thì ghi <b>ngày nghỉ việc</b> để sĩ số, cơm, chuyên cần, BHXH (báo giảm) đúng; nếu là người không chấm công (văn phòng, đi công tác) thì bỏ qua.',
+    bang(['Mã', 'Họ tên', 'Bộ phận', 'Lần chấm cuối', 'Ngày nghỉ đã ghi', ''], d.vang_lau.map((x, i) => `<tr>${nv(x)}<td>${x.cuoi ? ngayGio(x.cuoi) : '<span class="mo">chưa từng chấm</span>'}</td><td>${x.so_nghi || ''}</td>
+      <td>${suaNS ? `<button class="nut nho" data-nv="${i}">Ghi nghỉ việc</button> <button class="nut nho" data-hs="${x.nv_id}">Hồ sơ</button>` : ''}</td></tr>`).join('')));
+  // ⑥ hồ sơ thiếu
+  const s6 = the('sk-hs', '⑥ Hồ sơ thiếu ca / bộ phận / ngày vào', d.ho_so_thieu.length, 'vang', 'Thiếu <b>ca</b> thì bảng công không tính được giờ; thiếu <b>bộ phận</b> thì không lọc, không báo cơm theo bộ phận được; thiếu <b>ngày vào</b> thì sai thâm niên, phép năm, thử việc.',
+    bang(['Mã', 'Họ tên', 'Bộ phận', 'Ca', 'Ngày vào', ''], d.ho_so_thieu.map(x => `<tr><td>${esc(x.ma)}</td><td>${esc(x.ho_ten)}</td><td>${x.bo_phan ? esc(x.bo_phan) : '<span class="nhan do">thiếu</span>'}</td><td>${x.thieu_ca ? '<span class="nhan do">thiếu</span>' : esc(x.ca)}</td><td>${x.ngay_vao ? ngayVN(x.ngay_vao) : '<span class="nhan do">thiếu</span>'}</td>
+      <td>${suaNS ? `<button class="nut nho" data-hs="${x.nv_id}">Sửa hồ sơ</button>` : ''}</td></tr>`).join('')));
+  // ⑦ mã chờ + cần duyệt
+  const s7 = the('sk-ma', '⑦ Mã vân tay đã chấm nhưng chưa có hồ sơ', d.ma_cho.length, 'vang', 'Người mới đã lấy vân tay nhưng chưa có hồ sơ trên app. Lượt chấm đang được <b>giữ lại</b>; thêm hồ sơ đúng mã là tự gắn vào bảng công.',
+    bang(['Mã trên máy', 'Số ngày', 'Số lượt', 'Từ', 'Đến'], d.ma_cho.map(x => `<tr><td><b>${esc(x.ma)}</b></td><td>${x.so_ngay}</td><td>${x.so_luot}</td><td>${ngayGio(x.tu)}</td><td>${ngayGio(x.den)}</td></tr>`).join('')) + '<p><a class="nut nho" href="#nhan-vien">Mở Hồ sơ nhân viên để thêm →</a></p>');
+  const s8 = the('sk-duyet', '⑧ Lượt chấm điện thoại / máy cổng chờ duyệt', d.can_duyet, 'vang', 'Lượt chấm ngoài vị trí xưởng hoặc máy cổng không thấy khuôn mặt — chưa duyệt thì chưa được tính công.', '<p><a class="nut nho" href="#luot">Mở Lượt quẹt & ảnh để duyệt →</a></p>');
+  // ⑨ hồ sơ cá nhân
+  const c = d.ca_nhan, muc = [['cccd', 'CCCD'], ['ngay_sinh', 'Ngày sinh'], ['sdt', 'Số điện thoại'], ['so_bhxh', 'Số sổ BHXH'], ['luong_bh', 'Lương đóng BHXH'], ['chua_hop_dong', 'Hợp đồng lao động'], ['chua_kich_hoat', 'Kích hoạt tài khoản app']];
+  const tongThieu = muc.reduce((s, [k]) => s + (c[k] || 0), 0);
+  const s9 = the('sk-cn', '⑨ Thông tin hồ sơ còn trống', tongThieu ? muc.filter(([k]) => c[k]).length + ' mục' : 0, 'lam', `Trên ${c.tong} người đang làm. Thiếu các thông tin này thì phần <b>BHXH, hợp đồng, phiếu lương trên app</b> chưa dùng được.`,
+    `<div class="luoi">${muc.map(([k, t]) => `<div class="the" style="margin:0"><div class="mo">${t}</div><div class="so-lon" style="color:${c[k] ? 'var(--do)' : 'var(--chinh)'}">${c[k] ? c[k] : '✓'}</div><div class="mo">${c[k] ? 'người còn thiếu' : 'đủ'}</div></div>`).join('')}</div>`);
+  const tong = [[loiDB, 'do', 'sk-db', 'Đồng bộ'], [ngIt.length, 'do', 'sk-ngay', 'Ngày thiếu dữ liệu'], [d.nghi_mau_thuan.length, 'do', 'sk-nghi', 'Nghỉ ↔ chấm công'], [d.thieu_vao_ra.length, 'vang', 'sk-vr', 'Thiếu vào/ra'], [d.vang_lau.length, 'vang', 'sk-vang', 'Vắng 10 ngày'], [d.ho_so_thieu.length, 'vang', 'sk-hs', 'Hồ sơ thiếu ca/BP'], [d.ma_cho.length, 'vang', 'sk-ma', 'Mã chưa có hồ sơ'], [d.can_duyet, 'vang', 'sk-duyet', 'Chờ duyệt']];
+  el.innerHTML = `<h1>Sức khoẻ dữ liệu</h1><p class="mo" style="margin-top:-8px">Những chỗ dữ liệu chấm công / nhân sự đang <b>thiếu hoặc mâu thuẫn</b> mà không ai được báo. Kiểm tra lúc ${esc(d.bay_gio.slice(11, 16))} · xét 45 ngày gần nhất (từ ${ngayVN(d.tu)}). <button class="nut nho khong-in" id="lai">⟳ Kiểm tra lại</button></p>
+    <div class="sk-tong">${tong.map(([n, m, id, t]) => `<a href="#suc-khoe" data-toi="${id}" class="sk-o ${n ? m : 'xanh'}"><b>${n || '✓'}</b><span>${t}</span></a>`).join('')}</div>
+    ${s1}${s2}${s3}${s4}${s5}${s6}${s7}${s8}${s9}`;
+  $('#lai').onclick = ve;
+  el.querySelectorAll('[data-toi]').forEach(a => a.onclick = e => { e.preventDefault(); $('#' + a.dataset.toi).scrollIntoView({ behavior: 'smooth' }); });
+  const nm = d.nghi_mau_thuan, vr = d.thieu_vao_ra;
+  el.querySelectorAll('[data-nghi]').forEach(b => b.onclick = () => { const x = nm[b.dataset.nghi]; suaCong({ id: x.nv_id, ma: x.ma, ho_ten: x.ho_ten }, x.ngay, { v: x.vao, r: x.ra !== x.vao ? x.ra : '', n: x.loai }, ve); });
+  el.querySelectorAll('[data-bo]').forEach(b => b.onclick = thu_(async () => { const x = nm[b.dataset.bo]; await api('nghi', { nv_id: x.nv_id, ngay: x.ngay, ma: null }); bao('Đã bỏ ghi nghỉ ' + x.ma + ' ngày ' + ngayVN(x.ngay)); ve(); }));
+  $('#bo-nghi-het') && ($('#bo-nghi-het').onclick = thu_(async () => {
+    if (!confirm(`Bỏ ghi nghỉ ở cả ${nm.length} ngày mà người đó vẫn có chấm công?\nNgày nào thực tế nghỉ nửa ngày thì nên sửa từng dòng sang KP2/CP2 thay vì bỏ hết.`)) return;
+    const r = await api('nghi/lo', { ds: nm.map(x => ({ ma: x.ma, ngay: x.ngay, loai: '' })) }); bao(`Đã bỏ ghi nghỉ ${r.so} ngày`); ve(); }));
+  el.querySelectorAll('[data-vr]').forEach(b => b.onclick = () => { const x = vr[b.dataset.vr], sang = x.vao < '12:00'; suaCong({ id: x.nv_id, ma: x.ma, ho_ten: x.ho_ten }, x.ngay, { v: sang ? x.vao : '', r: sang ? '' : x.ra }, ve); });
+  el.querySelectorAll('[data-hs]').forEach(b => b.onclick = thu_(async () => { const ds = await api('nhan-vien?trang_thai=tat_ca'), n = ds.find(x => x.id === +b.dataset.hs); if (n) suaNV(n, ve); }));
+  el.querySelectorAll('[data-nv]').forEach(b => b.onclick = () => { const x = d.vang_lau[b.dataset.nv], mac = x.cuoi ? congNgayJS(x.cuoi.slice(0, 10), 1) : d.hom_nay;
+    hop(`<h2>Ghi nghỉ việc · ${esc(x.ma)} – ${esc(x.ho_ten)}</h2><p class="mo">Lần chấm cuối: ${x.cuoi ? esc(x.cuoi) : 'chưa từng chấm'}</p>
+      <form id="f" class="form"><label class="o">Ngày nghỉ việc (ngày đầu không còn đi làm)<input name="ngay_nghi" type="date" required value="${mac}"></label><label class="o">Lý do<input name="ly_do_nghi" value="Không đi làm, không báo"></label></form>
+      <p class="mo">Sau khi ghi, người này không còn trong sĩ số / bảng cơm từ ngày đó; trang <b>Báo tăng / giảm BHXH</b> sẽ gợi ý báo giảm.</p>
+      <div class="hang"><button class="nut chinh" id="l">Lưu</button><button class="nut" data-dong>Huỷ</button></div>`, h => {
+      h.querySelector('#l').onclick = thu_(async () => { const f = Object.fromEntries(new FormData(h.querySelector('#f'))); if (!f.ngay_nghi) throw new Error('Chọn ngày nghỉ việc'); await api('nhan-vien', { id: x.nv_id, ...f }); h.remove(); bao('Đã ghi nghỉ việc'); ve(); });
+    }); });
 }
 // trang mở giao diện máy tính bảng ở cổng
 function trangMayCong(el) {

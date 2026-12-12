@@ -99,6 +99,35 @@ async function ghiLuot(nv, nguon, extra) {
 
 // ---------- lượt chấm của mã chưa có hồ sơ: khi có hồ sơ thì gắn vào bảng công ----------
 const KHOP_MA = `(n.ma = c.ma or (c.ma not glob '*[^0-9]*' and n.ma not glob '*[^0-9]*' and n.ma != '' and c.ma != '' and cast(n.ma as integer) = cast(c.ma as integer)))`;
+// chương trình đồng bộ MITA chạy 5 phút/lần: im > 30 phút hoặc báo lỗi = có vấn đề
+async function canhBaoDongBo() {
+  const ds = await all("select ten, lan_cuoi, tinh_trang from kiosk where loai = 'mita' and token is not null and lan_cuoi is not null");
+  const bay = Date.parse(bayGio().replace(' ', 'T') + 'Z'), r = [];
+  for (const k of ds) {
+    const p = Math.round((bay - Date.parse(k.lan_cuoi.replace(' ', 'T') + 'Z')) / 60000);
+    if (p > 30) r.push({ loai: 'dong_bo', ten: k.ten, lan_cuoi: k.lan_cuoi, phut: p });
+    else if (/^Lỗi/.test(k.tinh_trang || '')) r.push({ loai: 'loi', ten: k.ten, lan_cuoi: k.lan_cuoi, tinh_trang: k.tinh_trang });
+  }
+  return r;
+}
+// ngày làm việc (T2–T7) có số người chấm máy vân tay thấp bất thường so với trung vị → nghi mất dữ liệu
+function xetNgayIt(theoNgay, nay) {
+  const thuCN = g => new Date(g + 'T00:00:00Z').getUTCDay() === 0;
+  const ds = theoNgay.filter(x => !thuCN(x.ngay) && x.ngay < nay && x.mita > 0).map(x => x.mita).sort((a, b) => a - b);
+  if (ds.length < 3 || ds[ds.length >> 1] < 10) return [];
+  const tv = ds[ds.length >> 1], r = [], gio = bayGio().slice(11, 16);
+  const theo = new Map(theoNgay.map(x => [x.ngay, x]));
+  // đi từng ngày (cả ngày không có bản ghi nào — mất trắng)
+  for (let g = theoNgay.reduce((a, x) => x.ngay < a ? x.ngay : a, nay); g < nay; g = congNgay(g, 1)) {
+    if (thuCN(g)) continue;
+    const x = theo.get(g) || { mita: 0, tong: 0 };
+    if (x.mita < tv * 0.6) r.push({ loai: 'ngay_it', ngay: g, mita: x.mita, tong: x.tong ?? x.mita, trung_vi: tv });
+  }
+  // hôm nay: sau 9 giờ mà máy vân tay mới có dưới một nửa số người thường ngày
+  const hn = theoNgay.find(x => x.ngay === nay)?.mita || 0;
+  if (!thuCN(nay) && gio >= '09:00' && hn < tv * 0.5) r.push({ loai: 'ngay_it', hom_nay: true, ngay: nay, mita: hn, trung_vi: tv });
+  return r;
+}
 async function ganLuotCho() {
   if (!(await one('select 1 x from luot_cho limit 1'))) return 0;
   const r = await run(`insert or ignore into luot_cham(nv_id,luc,nguon,thiet_bi,xac_thuc) select n.id, c.luc, 'mita', c.thiet_bi, 'mita' from luot_cho c join nhan_vien n on ${KHOP_MA}`);
@@ -563,6 +592,45 @@ async function xuLy(req, env, url) {
   if (dd === '/api/luot-cho' && m === 'GET') {                      // mã vân tay chưa có hồ sơ
     chan(toi, 'ns_xem');
     return all('select ma, count(*) so_luot, min(luc) tu, max(luc) den, count(distinct substr(luc,1,10)) so_ngay from luot_cho group by ma order by max(luc) desc limit 100');
+  }
+  // ---- sức khoẻ dữ liệu: chỗ dữ liệu thiếu / mâu thuẫn mà không ai được báo ----
+  if (dd === '/api/suc-khoe/nhanh' && m === 'GET') {               // băng cảnh báo đầu trang (gọi mỗi lần chuyển trang)
+    if (!coQuyen(toi, 'cong_xem') && !coQuyen(toi, 'ns_xem')) return { canh_bao: [] };
+    const nay = homNay(), theoNgay = await all("select substr(luc,1,10) ngay, count(distinct case when nguon='mita' then nv_id end) mita from luot_cham where luc >= ? group by 1", congNgay(nay, -21));
+    return { canh_bao: [...await canhBaoDongBo(), ...xetNgayIt(theoNgay, nay).filter(x => x.hom_nay)] };
+  }
+  if (dd === '/api/suc-khoe' && m === 'GET') {
+    if (!coQuyen(toi, 'cong_xem') && !coQuyen(toi, 'ns_xem')) throw cam('Bạn không có quyền xem mục này');
+    const nay = homNay(), tu = congNgay(nay, -45), moc10 = congNgay(nay, -10), l = locBoPhan(toi, 'nv.bo_phan');
+    const [thietBi, theoNgay, nghiMT, thieuVR, vangLau, hoSo, maCho, canDuyet, caNhan] = await Promise.all([
+      all("select id, ten, loai, token is not null da_ghep, coalesce(lan_cuoi, (select max(luc) from luot_cham l where l.nguon = 'kiosk' and l.thiet_bi = kiosk.ten)) lan_cuoi, tinh_trang from kiosk order by loai desc, id"),
+      all("select substr(luc,1,10) ngay, count(distinct case when nguon='mita' then nv_id end) mita, count(distinct nv_id) tong from luot_cham where luc >= ? group by 1", tu),
+      // ghi nghỉ cả ngày nhưng hôm đó vẫn có lượt chấm (bỏ qua nửa ngày, lễ, quên bấm thẻ)
+      all(`select nv.id nv_id, nv.ma, nv.ho_ten, nv.bo_phan, n.ngay, n.ma loai, min(substr(l.luc,12,5)) vao, max(substr(l.luc,12,5)) ra, count(*) so_luot
+           from nghi n join nhan_vien nv on nv.id = n.nv_id join luot_cham l on l.nv_id = n.nv_id and l.luc between n.ngay and n.ngay || ' 23:59:59'
+           where n.ngay >= ? and n.ma not like '%2' and n.ma not in ('L','QBT')${l.sql} group by n.nv_id, n.ngay order by n.ngay desc, nv.ma limit 500`, tu, ...l.p),
+      // ngày chỉ có 1 cụm lượt chấm (cách nhau < 1 giờ) = thiếu giờ vào hoặc ra, chưa ai sửa tay, không ghi nghỉ
+      all(`select nv.id nv_id, nv.ma, nv.ho_ten, nv.bo_phan, x.ngay, x.vao, x.ra, x.so from (
+             select nv_id, substr(luc,1,10) ngay, min(substr(luc,12,5)) vao, max(substr(luc,12,5)) ra, count(*) so, (julianday(max(luc)) - julianday(min(luc))) * 24 gio
+             from luot_cham where luc >= ? and luc < ? group by 1, 2) x join nhan_vien nv on nv.id = x.nv_id
+           where x.gio < 1 and not exists (select 1 from cong_sua s where s.nv_id = x.nv_id and s.ngay = x.ngay)
+             and not exists (select 1 from nghi n where n.nv_id = x.nv_id and n.ngay = x.ngay)${l.sql}
+           order by x.ngay desc, nv.ma limit 500`, tu, nay, ...l.p),
+      // đang làm nhưng 10 ngày nay không chấm lần nào
+      all(`select nv.id nv_id, nv.ma, nv.ho_ten, nv.bo_phan, nv.ngay_vao, (select max(luc) from luot_cham l where l.nv_id = nv.id) cuoi,
+             (select count(*) from nghi n where n.nv_id = nv.id and n.ngay >= ?) so_nghi
+           from nhan_vien nv where ${conLam(nay)} and nv.vai_tro != 'giam_doc' and (nv.ngay_vao is null or nv.ngay_vao = '' or nv.ngay_vao <= ?)
+             and not exists (select 1 from luot_cham l where l.nv_id = nv.id and l.luc >= ?)${l.sql} order by cuoi`, moc10, moc10, moc10, ...l.p),
+      all(`select nv.id nv_id, nv.ma, nv.ho_ten, nv.bo_phan, nv.ngay_vao, nv.ca, (nv.ca is null or nv.ca = '' or nv.ca not in (select ma from ca_lam)) thieu_ca
+           from nhan_vien nv where ${conLam(nay)} and (nv.ca is null or nv.ca = '' or nv.ca not in (select ma from ca_lam) or nv.bo_phan is null or nv.bo_phan = '' or nv.ngay_vao is null or nv.ngay_vao = '')${l.sql} order by nv.ma`, ...l.p),
+      all('select ma, count(*) so_luot, min(luc) tu, max(luc) den, count(distinct substr(luc,1,10)) so_ngay from luot_cho group by ma order by max(luc) desc limit 100'),
+      one('select count(*) n from luot_cham where can_duyet = 1'),
+      one(`select count(*) tong, sum(coalesce(cccd,'') = '') cccd, sum(coalesce(ngay_sinh,'') = '') ngay_sinh, sum(coalesce(sdt,'') = '') sdt, sum(coalesce(so_bhxh,'') = '') so_bhxh,
+             sum(coalesce(luong_bh,0) = 0) luong_bh, sum(mat_khau is null) chua_kich_hoat, sum(not exists (select 1 from hop_dong h where h.nv_id = nv.id)) chua_hop_dong
+           from nhan_vien nv where ${conLam(nay)}${l.sql}`, ...l.p),
+    ]);
+    return { hom_nay: nay, bay_gio: bayGio(), tu, dong_bo: await canhBaoDongBo(), thiet_bi: thietBi, ngay_it: xetNgayIt(theoNgay, nay), theo_ngay: theoNgay,
+      nghi_mau_thuan: nghiMT, thieu_vao_ra: thieuVR, vang_lau: vangLau, ho_so_thieu: hoSo, ma_cho: coQuyen(toi, 'ns_xem') ? maCho : [], can_duyet: canDuyet.n, ca_nhan: caNhan };
   }
   if (dd === '/api/nhan-vien/tai-khoan' && m === 'POST') {          // vai trò, kích hoạt, điện thoại
     chan(toi, 'tk_sua');
